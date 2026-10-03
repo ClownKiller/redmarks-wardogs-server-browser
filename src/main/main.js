@@ -9,6 +9,7 @@
 
 const { app, BrowserWindow, ipcMain, shell, net, clipboard } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const { WardogsApi, cleanCode, isJoinCode } = require('./api');
 const { Store } = require('./store');
 const ping = require('./ping');
@@ -28,6 +29,25 @@ const USER_AGENT = `RedMarksWardogsServerBrowser/${pkg.version} (+${REPO_URL})`;
 
 // Only these sites may be opened in the user's web browser from inside the app.
 const EXTERNAL_ALLOWED = ['wardogservers.com', 'github.com'];
+
+/**
+ * The PHP files for the optional squad website live beside the installed app
+ * (resources/webapi), or in the project folder when running from source.
+ */
+function webapiFolder() {
+  const candidates = [
+    path.join(process.resourcesPath || '', 'webapi'),          // installed app
+    path.join(path.dirname(app.getAppPath()), 'webapi'),       // installed app, another way
+    path.join(app.getAppPath(), 'webapi'),                     // running from source
+    path.join(__dirname, '..', '..', 'webapi'),                // running from source
+  ];
+  for (const dir of candidates) {
+    try {
+      if (dir && fs.existsSync(path.join(dir, 'squad.php'))) return dir;
+    } catch (err) { /* keep looking */ }
+  }
+  return null;
+}
 
 let win = null;
 let api = null;
@@ -194,6 +214,14 @@ function registerHandlers() {
     if (a.discordOn != null) patch.squadDiscordOn = Boolean(a.discordOn);
     if (a.announce != null) patch.squadAnnounce = Boolean(a.announce);
     return { settings: store.saveSettings(patch) };
+  });
+
+  handle('squad:files', async () => {
+    const dir = webapiFolder();
+    if (!dir) throw new Error('The website files couldn\'t be found. Download them from the Releases page on GitHub instead.');
+    const problem = await shell.openPath(dir);
+    if (problem) throw new Error(`Windows couldn't open that folder: ${problem}`);
+    return { folder: dir };
   });
 
   handle('squad:roster', async (a) => squad.getRoster(Boolean(a.force)));

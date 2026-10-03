@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('rm', {
   squadInvite: call('squad:invite'),   // -> one line to send a mate
   squadJoin: call('squad:join'),       // { line }
   squadSave: call('squad:save'),       // { name, apiUrl, webhook, code, key, apiOn, discordOn, announce }
+  squadFiles: call('squad:files'),     // open the folder holding the PHP files
   squadRoster: call('squad:roster'),   // { force }
   squadLeave: call('squad:leave'),
 

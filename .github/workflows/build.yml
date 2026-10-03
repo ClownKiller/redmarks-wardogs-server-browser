@@ -58,6 +58,10 @@ jobs:
           echo "sha256=$hash" >> $env:GITHUB_OUTPUT
         id: sum
 
+      - name: Zip the website files
+        shell: pwsh
+        run: Compress-Archive -Path webapi/* -DestinationPath "dist/squad-webapi-${{ steps.ver.outputs.version }}.zip" -Force
+
       - name: Attach installer to this run
         uses: actions/upload-artifact@v7
         with:
@@ -81,8 +85,11 @@ jobs:
             `${{ steps.sum.outputs.sha256 }}`
 
             This installer was built automatically by GitHub from the source code in this repository.
+
+            **squad-webapi-${{ steps.ver.outputs.version }}.zip** below holds the optional PHP files for squad presence on your own website. You don't need it unless you're setting that up, and the same files are installed with the app (Settings, Squad, Open the website files).
           files: |
             dist/RedMarks-Wardogs-Server-Browser-Setup-${{ steps.ver.outputs.version }}.exe
             dist/RedMarks-Wardogs-Server-Browser-Setup-${{ steps.ver.outputs.version }}.exe.sha256.txt
+            dist/squad-webapi-${{ steps.ver.outputs.version }}.zip
           fail_on_unmatched_files: true
           make_latest: "true"

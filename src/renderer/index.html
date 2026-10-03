@@ -123,6 +123,10 @@
             <small>Two-way, so the Squad tab shows who is heading where. Upload the webapi folder to your site first.</small>
           </span>
         </label>
+        <div class="btn-row">
+          <button class="btn" id="squad-open-files"><i class="ti ti-folder" aria-hidden="true"></i> Open the website files</button>
+          <button class="btn" id="squad-files-github"><i class="ti ti-external-link" aria-hidden="true"></i> Get them from GitHub</button>
+        </div>
         <label class="field">
           <span>Address of squad.php</span>
           <input class="input" id="squad-url" placeholder="https://yoursite.com/squad/squad.php">
@@ -186,9 +190,9 @@
       <div class="help-body" id="help-api" hidden>
         <p>This gives you a full Squad tab. You need web hosting that runs PHP. No database is needed.</p>
         <ol>
-          <li>Find the <strong>webapi</strong> folder in the app's project files.</li>
+          <li>Click <strong>Open the website files</strong> in Settings. Windows opens the folder holding the three PHP files, which came with the app.</li>
           <li>Open <strong>config.php</strong> in Notepad and replace the example key with a long random one of your own. Save it.</li>
-          <li>Upload the whole folder to your website, for example into a folder called <strong>squad</strong>.</li>
+          <li>Copy the folder's contents to your website, for example into a folder called <strong>squad</strong>, using your host's file manager or FTP.</li>
           <li>Open <strong>check.php</strong> in your browser (yoursite.com/squad/check.php). It tells you if anything is wrong, and shows the address to use.</li>
           <li>Paste that address into <strong>Address of squad.php</strong> here, paste the same key into <strong>Squad key</strong>, tick <strong>Web API</strong>, then click <strong>Create squad</strong>.</li>
           <li>Click <strong>Copy invite line</strong> and send it privately to each mate. They paste it in Settings and click <strong>Use invite</strong> in their app, type their name, and they're in.</li>

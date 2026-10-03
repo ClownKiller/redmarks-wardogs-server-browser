@@ -1151,6 +1151,15 @@ function wireSquadSettings() {
     loadSquad(true);
   });
 
+  $('squad-open-files').addEventListener('click', async () => {
+    const r = await rm.squadFiles();
+    if (!r.ok) { toast(r.error, true); return; }
+    toast('Opened the folder with config.php, squad.php and check.php. Copy these to your website.');
+  });
+  $('squad-files-github').addEventListener('click', () => {
+    rm.openLink({ url: 'https://github.com/ClownKiller/redmarks-wardogs-server-browser/tree/main/webapi' });
+  });
+
   $('squad-create').addEventListener('click', async () => {
     const r = await rm.squadCreate({ squadName: '' });
     if (!r.ok) { toast(r.error, true); return; }

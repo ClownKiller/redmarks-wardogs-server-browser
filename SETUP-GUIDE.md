@@ -36,10 +36,13 @@ You need web hosting that runs **PHP 7.4 or newer** and has **https**. No databa
 
 ### On your website
 
-1. Find the **webapi** folder in the project files (the same zip as the app's code).
+1. Get the PHP files. Any of these work:
+   - In the app: **Settings → Squad → Open the website files**. They're installed with the app.
+   - From the [Releases page](https://github.com/ClownKiller/redmarks-wardogs-server-browser/releases/latest): download `squad-webapi-x.x.x.zip`.
+   - From the [webapi folder](https://github.com/ClownKiller/redmarks-wardogs-server-browser/tree/main/webapi) on GitHub.
 2. Open **config.php** in Notepad.
 3. Replace `change-me-to-a-long-random-key` with a long random key of your own, at least 12 characters. Save.
-4. Upload the whole folder to your site, for example into a folder called `squad`, so you end up with `yoursite.com/squad/squad.php`.
+4. Upload the files to your site, for example into a folder called `squad`, so you end up with `yoursite.com/squad/squad.php`.
 5. Open **yoursite.com/squad/check.php** in your browser. It checks everything and tells you what to fix. When it's all OK it shows the exact address to paste into the app.
 6. Optional: delete `check.php` afterwards.
 
