@@ -14,6 +14,20 @@ const { WardogsApi, cleanCode, isJoinCode } = require('./api');
 const { Store } = require('./store');
 const ping = require('./ping');
 const { Squad, newSquad, makeInvite, readInvite, checkApiUrl, checkWebhook, cleanName } = require('./squad');
+const { createUpdates } = require('./updates');
+
+/*
+ * The update library is only needed by the installed app. Load it carefully:
+ * if it's missing or broken, the rest of the app must still work.
+ */
+function loadUpdater() {
+  if (!app.isPackaged) return null;
+  try {
+    return require('electron-updater').autoUpdater;
+  } catch (err) {
+    return null;
+  }
+}
 
 const pkg = require('../../package.json');
 const REPO_URL = 'https://github.com/ClownKiller/redmarks-wardogs-server-browser';
@@ -53,6 +67,7 @@ let win = null;
 let api = null;
 let store = null;
 let squad = null;
+let updates = null;
 
 // One copy of the app at a time; a second launch just focuses the first.
 if (!app.requestSingleInstanceLock()) {
@@ -72,8 +87,16 @@ function start() {
     userAgent: USER_AGENT,
     getSettings: () => store.getSettings(),
   });
+  updates = createUpdates({
+    updater: loadUpdater(),
+    isPackaged: app.isPackaged,
+    currentVersion: pkg.version,
+    getSettings: () => store.getSettings(),
+    send: (state) => { if (win) win.webContents.send('update:state', state); },
+  });
   registerHandlers();
   createWindow();
+  updates.start();
 }
 
 function createWindow() {
@@ -140,6 +163,12 @@ function handle(channel, fn) {
 
 function registerHandlers() {
   handle('app:info', async () => ({ version: pkg.version, repo: REPO_URL }));
+
+  // ----- in-app updates -----
+  handle('update:state', async () => ({ state: updates.getState() }));
+  handle('update:check', async () => updates.check(true));
+  handle('update:download', async () => updates.download());
+  handle('update:install', async () => updates.install());
 
   handle('api:snapshot', async () => api.getSnapshot());
   handle('api:server', async (a) => api.getServer(str(a.code, 80)));

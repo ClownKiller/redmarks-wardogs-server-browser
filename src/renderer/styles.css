@@ -178,6 +178,28 @@ table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .check input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--orange); flex-shrink: 0; }
 .check small { display: block; font-size: 14px; font-weight: 400; color: var(--grey); margin-top: 3px; }
 
+/* ---------- in-app updates ---------- */
+.update-banner {
+  display: flex; align-items: center; gap: 14px;
+  margin: 12px 16px 0; padding: 10px 14px;
+  background: var(--orange-dark); border: 1px solid var(--orange); border-radius: 6px;
+}
+.update-banner[hidden] { display: none; }
+.update-banner > .ti { color: var(--orange); font-size: 22px; flex-shrink: 0; }
+.update-text { flex: 1; min-width: 0; font-size: 15px; }
+.update-text strong { color: var(--white); font-weight: 600; margin-right: 6px; }
+.update-text span { color: var(--grey); }
+.update-bar { margin-top: 6px; }
+.update-bar[hidden] { display: none; }
+.update-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.update-actions .btn[hidden] { display: none; }
+.update-box {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: var(--black); border: 1px solid var(--line-strong); border-radius: 6px;
+  padding: 10px 12px; margin: 14px 0 4px;
+}
+.update-ver { color: var(--white); font-size: 16px; font-weight: 500; }
+
 /* ---------- modes, queue and freshness ---------- */
 /* Badges sit beside the name and never get cut off by a long server name. */
 .list td.name-cell { display: flex; align-items: center; gap: 6px; }

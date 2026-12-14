@@ -28,6 +28,7 @@ const DEFAULT_SETTINGS = {
   onlyWithSpace: false,
   hideEmpty: false,
   launchGame: true,        // Join button also starts WARDOGS through Steam
+  autoCheckUpdates: true,  // look for a new version every few hours
   // Squad presence (all off until the user sets it up)
   squadName: '',           // the name shown to squad mates
   squadApiUrl: '',         // address of squad.php on the user's own website
@@ -147,6 +148,7 @@ class Store {
     s.onlyWithSpace = Boolean(s.onlyWithSpace);
     s.hideEmpty = Boolean(s.hideEmpty);
     s.launchGame = Boolean(s.launchGame);
+    s.autoCheckUpdates = Boolean(s.autoCheckUpdates);
     for (const k of ['squadName', 'squadApiUrl', 'squadCode', 'squadKey', 'squadWebhook']) {
       s[k] = typeof s[k] === 'string' ? s[k].slice(0, 300) : '';
     }

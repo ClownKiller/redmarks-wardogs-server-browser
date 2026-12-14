@@ -27,7 +27,7 @@ const S = {
   view: 'servers',
   builtView: null,
   serverType: 'official',           // Servers tab switch
-  settings: { homeRegion: '', refreshMinutes: 5, hidePassworded: false, onlyWithSpace: false, hideEmpty: false, launchGame: true },
+  settings: { homeRegion: '', refreshMinutes: 5, hidePassworded: false, onlyWithSpace: false, hideEmpty: false, launchGame: true, autoCheckUpdates: true },
   favourites: [],                   // [{ key: joinCode, name, region, official }]
   servers: [],                      // every server right now (slim objects from main)
   byCode: new Map(),                // join code -> server
@@ -1134,6 +1134,7 @@ function openSettings(page) {
     srcNote.textContent = `Right now the source rebuilds its list about every ${mins}, so refreshing faster than that won't show anything new. The refresh arrow at the top always checks straight away.`;
   }
   $('set-launch').checked = S.settings.launchGame;
+  $('set-auto-update').checked = S.settings.autoCheckUpdates !== false;
   $('squad-name').value = S.settings.squadName || '';
   $('squad-webhook').value = S.settings.squadWebhook || '';
   $('squad-url').value = S.settings.squadApiUrl || '';
@@ -1189,6 +1190,7 @@ function wireFrame() {
     $(`set-tab-${name}`).addEventListener('click', () => showSettingsPage(name));
   }
   wireSquadSettings();
+  wireUpdates();
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !$('help').hidden) { $('help').hidden = true; return; }
@@ -1287,10 +1289,108 @@ function wireSquadSettings() {
   });
 }
 
+// ============================================================
+//  In-app updates
+// ============================================================
+
+let updateState = null;
+let updateDismissed = '';   // which offer the user clicked "Later" on
+
+/** Fills in the banner at the top and the line on the About page. */
+function renderUpdate(st) {
+  updateState = st;
+  const banner = $('update-banner');
+  const status = $('about-update-status');
+  if (!st || !banner) return;
+
+  const v = st.version ? `version ${st.version}` : 'a new version';
+  const key = `${st.phase}:${st.version}`;
+  const go = $('update-go');
+  const later = $('update-later');
+  const bar = $('update-bar');
+  let show = false;
+
+  bar.hidden = true;
+  go.hidden = false;
+  later.hidden = false;
+  go.disabled = false;
+
+  if (st.phase === 'available') {
+    show = true;
+    $('update-title').textContent = `Update available: ${v}`;
+    $('update-detail').textContent = st.error ? st.error : `You have ${st.current}.`;
+    go.textContent = st.error ? 'Try again' : 'Download update';
+  } else if (st.phase === 'downloading') {
+    show = true;
+    $('update-title').textContent = `Downloading ${v}`;
+    $('update-detail').textContent = `${st.percent}%`;
+    bar.hidden = false;
+    $('update-bar-fill').style.width = `${st.percent}%`;
+    go.hidden = true;
+    later.hidden = true;
+  } else if (st.phase === 'ready') {
+    show = true;
+    $('update-title').textContent = `Ready to install ${v}`;
+    $('update-detail').textContent = 'Restart now, or it installs next time you close the app.';
+    go.textContent = 'Restart and install';
+  }
+  // "Later" hides one particular offer. A new state brings it back.
+  banner.hidden = !show || updateDismissed === key;
+
+  if (status) {
+    const lines = {
+      unavailable: 'Updates work in the installed app only.',
+      idle: 'Updates come from the Releases page on GitHub.',
+      checking: 'Checking GitHub for a new version…',
+      latest: `You have the newest version. Checked ${ago(st.checkedAt)}.`,
+      available: `${st.version ? `Version ${st.version}` : 'A new version'} is available.`,
+      downloading: `Downloading… ${st.percent}%`,
+      ready: 'Downloaded. Restart the app to install it.',
+      error: st.error || 'Couldn\'t check for updates.',
+    };
+    status.textContent = lines[st.phase] || '';
+    $('about-check').disabled = st.phase === 'checking' || st.phase === 'downloading' || st.phase === 'unavailable';
+  }
+}
+
+function wireUpdates() {
+  rm.onUpdateState((st) => renderUpdate(st));
+
+  $('update-go').addEventListener('click', async () => {
+    if (!updateState) return;
+    $('update-go').disabled = true;
+    if (updateState.phase === 'available') {
+      const r = await rm.updateDownload();
+      if (!r.ok) toast(r.error, true);
+    } else if (updateState.phase === 'ready') {
+      const r = await rm.updateInstall();
+      if (!r.ok) toast(r.error, true);
+    }
+    $('update-go').disabled = false;
+  });
+  $('update-later').addEventListener('click', () => {
+    if (updateState) updateDismissed = `${updateState.phase}:${updateState.version}`;
+    $('update-banner').hidden = true;
+  });
+
+  $('about-check').addEventListener('click', async () => {
+    const r = await rm.updateCheck();
+    if (!r.ok) { toast(r.error, true); return; }
+    // The state change arrives by itself; say so if there's nothing new.
+    if (r.state && r.state.phase === 'latest') toast('You have the newest version.');
+  });
+  $('set-auto-update').addEventListener('change', async (e) => {
+    const r = await rm.settingsSave({ autoCheckUpdates: e.target.checked });
+    if (r.ok) S.settings = r.settings;
+  });
+}
+
 async function main() {
   wireFrame();
   const appInfo = await rm.appInfo();
   if (appInfo.ok) $('about-version').textContent = `Version ${appInfo.version}`;
+  const up = await rm.updateState();
+  if (up.ok) renderUpdate(up.state);
   await Promise.all([loadSettings(), loadFavourites()]);
   switchView(S.favourites.length ? 'fav' : 'servers');
   renderStats();

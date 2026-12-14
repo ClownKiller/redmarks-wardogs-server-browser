@@ -62,6 +62,33 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path webapi/* -DestinationPath "dist/squad-webapi-${{ steps.ver.outputs.version }}.zip" -Force
 
+      # The installed app reads latest.yml to find out about new versions, so a
+      # release without it (or with one that points at the wrong installer)
+      # would quietly stop updates working. Check it and stop the build if so.
+      - name: Check the update file and gather release files
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          $exeName = "RedMarks-Wardogs-Server-Browser-Setup-$ver.exe"
+          if (-not (Test-Path "dist/latest.yml")) {
+            Write-Error "dist/latest.yml was not created, so in-app updates would not work. Check build.publish in package.json."
+            exit 1
+          }
+          $yml = Get-Content "dist/latest.yml" -Raw
+          if ($yml -notmatch "(?m)^version:\s*$([regex]::Escape($ver))\s*$") {
+            Write-Error "latest.yml does not say version $ver"
+            exit 1
+          }
+          if ($yml -notmatch [regex]::Escape($exeName)) {
+            Write-Error "latest.yml does not point at $exeName"
+            exit 1
+          }
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item "dist/$exeName", "dist/$exeName.sha256.txt", "dist/latest.yml", "dist/squad-webapi-$ver.zip" release/
+          # The blockmap lets updates download only the parts that changed. Optional.
+          if (Test-Path "dist/$exeName.blockmap") { Copy-Item "dist/$exeName.blockmap" release/ }
+          Get-ChildItem release | Format-Table Name, Length
+
       - name: Attach installer to this run
         uses: actions/upload-artifact@v7
         with:
@@ -86,10 +113,9 @@ jobs:
 
             This installer was built automatically by GitHub from the source code in this repository.
 
+            **Already have version 1.4.0 or later?** You don't need to download anything: the app tells you about this update and installs it when you click the button. *latest.yml* below is what it reads; you can ignore it.
+
             **squad-webapi-${{ steps.ver.outputs.version }}.zip** below holds the optional PHP files for squad presence on your own website. You don't need it unless you're setting that up, and the same files are installed with the app (Settings, Squad, Open the website files).
-          files: |
-            dist/RedMarks-Wardogs-Server-Browser-Setup-${{ steps.ver.outputs.version }}.exe
-            dist/RedMarks-Wardogs-Server-Browser-Setup-${{ steps.ver.outputs.version }}.exe.sha256.txt
-            dist/squad-webapi-${{ steps.ver.outputs.version }}.zip
+          files: release/*
           fail_on_unmatched_files: true
           make_latest: "true"

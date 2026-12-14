@@ -42,6 +42,20 @@
     <button class="tab" role="tab" data-view="detail"><i class="ti ti-chart-line" aria-hidden="true"></i> Details</button>
   </nav>
 
+  <!-- Shown only when there's an update to offer -->
+  <div class="update-banner" id="update-banner" hidden role="status" aria-live="polite">
+    <i class="ti ti-download" aria-hidden="true"></i>
+    <div class="update-text">
+      <strong id="update-title"></strong>
+      <span id="update-detail"></span>
+      <div class="bar update-bar" id="update-bar" hidden><span id="update-bar-fill"></span></div>
+    </div>
+    <div class="update-actions">
+      <button class="btn primary small" id="update-go"></button>
+      <button class="btn small" id="update-later">Later</button>
+    </div>
+  </div>
+
   <!-- Headline numbers -->
   <section class="stats">
     <div class="stat"><div class="stat-label">Players online</div><div class="stat-value" id="stat-players">–</div></div>
@@ -157,7 +171,19 @@
       <div class="about" id="set-page-about" hidden>
         <p>This app only reads public server data from the Wardog Servers API (wardogservers.com). It never opens, reads or changes WARDOGS game files, and it doesn't run inside the game. Join starts WARDOGS the same way a Steam shortcut does.</p>
         <p>Ping is an estimate: it measures your connection to a large data centre in each region, because server addresses aren't public.</p>
-        <p class="dim" id="about-version"></p>
+        <div class="update-box">
+          <div>
+            <div class="update-ver" id="about-version"></div>
+            <div class="dim" id="about-update-status">Updates come from the Releases page on GitHub.</div>
+          </div>
+          <button class="btn" id="about-check"><i class="ti ti-refresh" aria-hidden="true"></i> Check for updates</button>
+        </div>
+        <label class="check">
+          <input type="checkbox" id="set-auto-update">
+          <span>Check for updates automatically
+            <small>Looks every few hours. Nothing is downloaded or installed until you click to allow it.</small>
+          </span>
+        </label>
       </div>
       </div>
     </div>

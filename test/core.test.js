@@ -402,3 +402,146 @@ test('squad settings are saved and tidied', () => {
   assert.strictEqual(after.squadKey.length, 300, 'over-long values are trimmed');
   assert.strictEqual(after.squadApiOn, true);
 });
+
+// ---------- in-app updates ----------
+
+const { EventEmitter } = require('events');
+const { createUpdates } = require('../src/main/updates');
+
+/** A stand-in for electron-updater, so these run offline and instantly. */
+function fakeUpdater(behaviour) {
+  const u = new EventEmitter();
+  const b = behaviour || {};
+  u.calls = [];
+  u.checkForUpdates = async () => {
+    u.calls.push('check');
+    u.emit('checking-for-update');
+    if (b.checkFails) { const e = new Error(b.checkFails); u.emit('error', e); throw e; }
+    if (b.newer) u.emit('update-available', { version: b.newer });
+    else u.emit('update-not-available', {});
+  };
+  u.downloadUpdate = async () => {
+    u.calls.push('download');
+    u.emit('download-progress', { percent: 42.4 });
+    if (b.downloadFails) { const e = new Error(b.downloadFails); u.emit('error', e); throw e; }
+    u.emit('update-downloaded', { version: b.newer });
+  };
+  u.quitAndInstall = (silent, runAfter) => u.calls.push(`install:${silent}:${runAfter}`);
+  return u;
+}
+
+function updatesWith(updater, extra) {
+  const sent = [];
+  const timers = [];
+  const up = createUpdates({
+    updater,
+    isPackaged: true,
+    currentVersion: '1.4.0',
+    getSettings: () => (extra && extra.settings) || { autoCheckUpdates: true },
+    send: (s) => sent.push(s.phase),
+    setTimeout: (fn, ms) => timers.push({ fn, ms, kind: 'once' }),
+    setInterval: (fn, ms) => timers.push({ fn, ms, kind: 'repeat' }),
+    ...(extra || {}),
+  });
+  return { up, sent, timers };
+}
+
+test('updates never download without being asked', async () => {
+  const u = fakeUpdater({ newer: '1.5.0' });
+  const { up } = updatesWith(u);
+  assert.strictEqual(u.autoDownload, false, 'downloads wait for the button');
+  await up.check(true);
+  assert.strictEqual(up.getState().phase, 'available');
+  assert.strictEqual(up.getState().version, '1.5.0');
+  assert.deepStrictEqual(u.calls, ['check'], 'checking did not start a download');
+});
+
+test('the full update flow: check, download, install over the old version', async () => {
+  const u = fakeUpdater({ newer: '1.5.0' });
+  const { up, sent } = updatesWith(u);
+  await up.check(true);
+  await up.download();
+  assert.strictEqual(up.getState().phase, 'ready');
+  assert.ok(sent.includes('downloading'), 'progress was shown');
+  up.install();
+  assert.ok(u.calls.includes('install:true:true'), 'installs quietly, then reopens the app');
+});
+
+test('already up to date says so', async () => {
+  const u = fakeUpdater({});
+  const { up } = updatesWith(u);
+  await up.check(true);
+  assert.strictEqual(up.getState().phase, 'latest');
+});
+
+test('a timer check with no internet stays quiet; a button check explains', async () => {
+  const quiet = updatesWith(fakeUpdater({ checkFails: 'getaddrinfo ENOTFOUND github.com' }));
+  await quiet.up.check(false);
+  assert.strictEqual(quiet.up.getState().phase, 'idle', 'no nagging banner for a background check');
+
+  const loud = updatesWith(fakeUpdater({ checkFails: 'getaddrinfo ENOTFOUND github.com' }));
+  const r = await loud.up.check(true);
+  assert.strictEqual(r.ok, false);
+  assert.match(loud.up.getState().error, /internet connection/);
+});
+
+test('a download that fails its fingerprint check is thrown away, and can be retried', async () => {
+  const u = fakeUpdater({ newer: '1.5.0', downloadFails: 'sha512 checksum mismatch, expected abc, got def' });
+  const { up } = updatesWith(u);
+  await up.check(true);
+  await up.download();
+  const s = up.getState();
+  assert.strictEqual(s.phase, 'available', 'back to the Download button, not stuck');
+  assert.match(s.error, /fingerprint/);
+  assert.strictEqual(up.install().ok, false, 'nothing to install');
+  assert.ok(!u.calls.some((c) => c.startsWith('install')), 'the bad file never ran');
+});
+
+test('install and download refuse when it is not the right moment', async () => {
+  const u = fakeUpdater({ newer: '1.5.0' });
+  const { up } = updatesWith(u);
+  assert.strictEqual((await up.download()).ok, false, 'nothing to download yet');
+  assert.strictEqual(up.install().ok, false, 'nothing to install yet');
+});
+
+test('automatic checks follow the setting, and run on a timer', async () => {
+  const u = fakeUpdater({ newer: '1.5.0' });
+  const off = updatesWith(u, { settings: { autoCheckUpdates: false } });
+  off.up.start();
+  assert.strictEqual(off.timers.length, 2, 'one soon after start, then a repeating one');
+  off.timers.forEach((t) => t.fn());
+  assert.deepStrictEqual(u.calls, [], 'switched off means no checks');
+
+  const u2 = fakeUpdater({ newer: '1.5.0' });
+  const on = updatesWith(u2);
+  on.up.start();
+  on.up.start();
+  assert.strictEqual(on.timers.length, 2, 'starting twice does not double up');
+  assert.ok(on.timers.find((t) => t.kind === 'repeat').ms >= 60 * 60 * 1000, 'no more than hourly');
+  on.timers[0].fn();
+  await new Promise((r) => setImmediate(r));
+  assert.deepStrictEqual(u2.calls, ['check']);
+});
+
+test('running from source (not installed) reports updates as unavailable', async () => {
+  const { up } = updatesWith(fakeUpdater({ newer: '9.9.9' }), { isPackaged: false });
+  assert.strictEqual(up.getState().phase, 'unavailable');
+  assert.strictEqual((await up.check(true)).ok, false);
+  up.start();
+});
+
+test('the update setting is saved and defaults to on', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-upd-'));
+  const store = new Store(dir);
+  assert.strictEqual(store.getSettings().autoCheckUpdates, true);
+  store.saveSettings({ autoCheckUpdates: false });
+  assert.strictEqual(new Store(dir).getSettings().autoCheckUpdates, false);
+});
+
+test('the build points the app at this repository\'s latest release', () => {
+  const pkg = require('../package.json');
+  const pub = pkg.build.publish[0];
+  assert.strictEqual(pub.provider, 'generic');
+  assert.strictEqual(pub.url, 'https://github.com/ClownKiller/redmarks-wardogs-server-browser/releases/latest/download');
+  assert.ok(pkg.dependencies['electron-updater'], 'the update library ships inside the app');
+});

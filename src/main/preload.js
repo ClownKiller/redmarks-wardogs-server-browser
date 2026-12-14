@@ -32,6 +32,12 @@ contextBridge.exposeInMainWorld('rm', {
   squadRoster: call('squad:roster'),   // { force }
   squadLeave: call('squad:leave'),
 
+  updateState: call('update:state'),   // -> { state }
+  updateCheck: call('update:check'),   // check now (the user asked)
+  updateDownload: call('update:download'),
+  updateInstall: call('update:install'),
+  onUpdateState: (fn) => ipcRenderer.on('update:state', (_e, s) => fn(s)),
+
   favReplace: call('fav:replace'),     // { oldKey, key, name, region, official }
   favRemove: call('fav:remove'),       // { key }
   favTouch: call('fav:touch'),         // { key, name, region }

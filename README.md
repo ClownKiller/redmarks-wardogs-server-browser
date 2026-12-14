@@ -14,6 +14,7 @@ A Windows server browser for **WARDOGS**: browse every official and community se
 - **Squad:** optionally share which server you're heading to with your mates, through a Discord channel or a small API on your own website. Off unless you turn it on. See [SETUP-GUIDE.md](SETUP-GUIDE.md).
 - **Honest about freshness:** busy regions are listed in batches, so a row that's older than the rest says when it was last seen, and the status bar says when a region's list may be missing servers.
 - **Refreshes every 5 minutes** (or 1.5, 3, 10 or 15, set in Settings).
+- **Updates itself:** from version 1.4.0, the app checks GitHub every few hours and shows a banner when there's a new version. Click **Download update**, then **Restart and install**. Nothing downloads or installs until you click. Turn the automatic check off in Settings, About.
 
 ## Safe by design
 
@@ -33,6 +34,17 @@ Two things you can check for yourself:
 
 - **The installer is built by GitHub, not on anyone's PC.** Every release is built automatically from the code in this repository, and you can read the build steps in `.github/workflows/build.yml`.
 - **Every release has a SHA-256 checksum.** Download the `.sha256.txt` file next to the installer, then in PowerShell run `Get-FileHash .\RedMarks-Wardogs-Server-Browser-Setup-x.x.x.exe -Algorithm SHA256`. The numbers should match.
+
+## Updates
+
+From version 1.4.0 the app keeps itself up to date:
+
+1. Every new release built on GitHub includes a small file, `latest.yml`, naming the newest version and the fingerprint (SHA-512) of its installer.
+2. The app reads it from this repository's latest release every few hours, or when you click **Check for updates** in Settings, About.
+3. If there's a newer version, a banner offers **Download update**. Once downloaded, the file is checked against the fingerprint; a file that doesn't match is deleted and never runs.
+4. Click **Restart and install**, or just close the app and it installs then. Your favourites and settings are kept.
+
+Versions before 1.4.0 can't update themselves, so 1.4.0 has to be installed by hand once.
 
 ## Install
 
