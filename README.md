@@ -4,13 +4,16 @@ A Windows server browser for **WARDOGS**: browse every official and community se
 
 ## What it does
 
-- **Servers:** switch between **Official** and **Community** to see every server live: map, mode, region, players, full or empty, password lock, and ping estimate. Search, filter by region, and hide full, empty or locked servers.
+- **Servers:** switch between **Official** and **Community** to see every server live: map, mode, region, players, full or empty, password lock, and ping estimate. Search, filter by region or mode, and hide full, empty or locked servers.
+- **Modes:** servers running **Limited**, **Infantry only** or **Hardcore** are badged and filterable. The badges come from the game's own tags, so a mode added in a future season appears by itself without the app needing an update.
+- **Queues:** when a full server has been checked recently, the list shows how many people are waiting.
 - **Join:** copies the server's join code and starts WARDOGS through Steam. Paste the code (Ctrl+V) in the in-game server browser. WARDOGS has no official direct-join link yet.
 - **Favourites:** star any server, or add one by its join code. Join codes don't change when a server restarts, so favourites keep working.
 - **Regions:** players and servers in each region, a 24-hour trend, and your ping estimate to each one.
 - **Details:** live info, join code with a copy button, level and cash limits, player history (24 hours to 90 days), uptime, and maps played.
 - **Squad:** optionally share which server you're heading to with your mates, through a Discord channel or a small API on your own website. Off unless you turn it on. See [SETUP-GUIDE.md](SETUP-GUIDE.md).
-- **Refreshes every 5 minutes** (or 10 or 15, set in Settings).
+- **Honest about freshness:** busy regions are listed in batches, so a row that's older than the rest says when it was last seen, and the status bar says when a region's list may be missing servers.
+- **Refreshes every 5 minutes** (or 1.5, 3, 10 or 15, set in Settings).
 
 ## Safe by design
 

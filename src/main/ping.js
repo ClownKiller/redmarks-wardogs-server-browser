@@ -26,16 +26,23 @@ const DATA_CENTRES = {
   'sa': 'dynamodb.sa-east-1.amazonaws.com',             // Sao Paulo
   'asia-east': 'dynamodb.ap-northeast-1.amazonaws.com', // Tokyo
   'asia-southeast': 'dynamodb.ap-southeast-1.amazonaws.com', // Singapore
+  'asia-central': 'dynamodb.me-central-1.amazonaws.com', // Dubai
   'asia-west': 'dynamodb.ap-south-1.amazonaws.com',     // Mumbai
+  'africa': 'dynamodb.af-south-1.amazonaws.com',        // Cape Town
   'oce': 'dynamodb.ap-southeast-2.amazonaws.com',       // Sydney
 };
 
-// Region ids the server list actually uses (seen on wardogservers.com).
+/*
+ * Region ids the server list actually uses, checked against live data on
+ * 14 December 2026. The game has added regions since launch, so this list
+ * is checked rather than assumed.
+ */
 const EXACT = {
-  'asia-east': 'asia-east', 'asia-southeast': 'asia-southeast', 'asia-west': 'asia-west',
+  'asia-east': 'asia-east', 'asia-se': 'asia-southeast', 'asia-southeast': 'asia-southeast',
+  'asia-central': 'asia-central', 'asia-west': 'asia-west',
   'eu-central': 'eu-central', 'eu-east': 'eu-east', 'eu-south': 'eu-south', 'eu-west': 'eu-west',
   'na-central': 'na-central', 'na-east': 'na-east', 'na-north': 'na-north', 'na-west': 'na-west',
-  'oceania': 'oce', 'south-america': 'sa',
+  'oceania': 'oce', 'south-america': 'sa', 'south-africa': 'africa',
 };
 
 const CACHE_MS = 5 * 60 * 1000;
@@ -50,10 +57,14 @@ function regionGroup(code) {
   const c = String(code || '').toLowerCase();
   if (EXACT[c]) return EXACT[c];
   const has = (...words) => words.some((w) => c.includes(w));
+  // Africa is checked first: "africa" contains "ca", which would otherwise
+  // drag it into the North America branch below.
+  if (has('africa', 'af-', 'za')) return 'africa';
   if (has('oce', 'au', 'nz', 'sydney')) return 'oce';
   if (has('sa', 'south-america', 'br', 'latam') && !has('asia', 'usa')) return 'sa';
   if (has('asia', 'as-', 'ap-', 'jp', 'sg', 'kr')) {
-    if (has('southeast', 'sg')) return 'asia-southeast';
+    if (has('southeast', 'asia-se', 'sg')) return 'asia-southeast';
+    if (has('central', 'me')) return 'asia-central';
     if (has('west', 'south', 'in', 'me')) return 'asia-west';
     return 'asia-east';
   }

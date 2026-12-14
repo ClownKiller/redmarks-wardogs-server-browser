@@ -32,6 +32,9 @@ const S = {
   servers: [],                      // every server right now (slim objects from main)
   byCode: new Map(),                // join code -> server
   snapshotStale: false,
+  snapshotComplete: true,   // false when a busy region's list may be missing servers
+  snapshotPartial: [],      // which region and type those are
+  sourceRefreshMins: null,  // how often the source itself rebuilds the list
   snapshotError: '',
   loaded: false,
   typeSeries: null,                 // { t, series: { official, community } }
@@ -43,7 +46,11 @@ const S = {
   detailWindow: '24h',
   detailError: '',
   detailLoading: false,
-  filters: { official: { q: '', region: '' }, community: { q: '', region: '' }, fav: { q: '', region: '' } },
+  filters: {
+    official: { q: '', region: '', mode: '' },
+    community: { q: '', region: '', mode: '' },
+    fav: { q: '', region: '', mode: '' },
+  },
   sort: {
     official: { col: 'players', dir: -1 },
     community: { col: 'players', dir: -1 },
@@ -90,11 +97,14 @@ function ago(ms) {
   return `${Math.floor(h / 24)} days ago`;
 }
 
+// Checked against the live server list on 14 December 2026.
 const REGION_NAMES = {
-  'asia-east': 'Asia (East)', 'asia-southeast': 'Asia (Southeast)', 'asia-west': 'Asia (West)',
+  'asia-east': 'Asia (East)', 'asia-se': 'Asia (Southeast)', 'asia-southeast': 'Asia (Southeast)',
+  'asia-central': 'Asia (Central)', 'asia-west': 'Asia (West)',
   'eu-central': 'Europe (Central)', 'eu-east': 'Europe (East)', 'eu-south': 'Europe (South)', 'eu-west': 'Europe (West)',
   'na-central': 'North America (Central)', 'na-east': 'North America (East)', 'na-north': 'North America (North)',
-  'na-west': 'North America (West)', 'oceania': 'Oceania', 'south-america': 'South America',
+  'na-west': 'North America (West)', 'oceania': 'Oceania', 'south-africa': 'South Africa',
+  'south-america': 'South America',
   // labels saved by version 1.0.x
   'oce': 'Oceania', 'sa': 'South America',
 };
@@ -142,6 +152,9 @@ async function loadSnapshot() {
     S.servers = r.data.servers || [];
     S.byCode = new Map(S.servers.filter((s) => s.code).map((s) => [s.code, s]));
     S.snapshotStale = Boolean(r.data.stale);
+    S.snapshotComplete = r.data.complete !== false;
+    S.snapshotPartial = Array.isArray(r.data.partial) ? r.data.partial : [];
+    if (Number.isFinite(Number(r.data.refreshSeconds))) S.sourceRefreshMins = Number(r.data.refreshSeconds) / 60;
     S.snapshotError = '';
     S.loaded = true;
     for (const f of S.favourites) {
@@ -416,6 +429,14 @@ function renderStatus() {
   const ss = String(left % 60).padStart(2, '0');
   box.append(`Updated ${ago(S.lastRefresh)}, next refresh in ${mm}:${ss}`);
   if (S.snapshotStale) box.append(el('span', { class: 'accent', text: ' (the server list source is running behind)' }));
+  if (!S.snapshotComplete) {
+    const where = S.snapshotPartial.length ? S.snapshotPartial.map((p) => regionName(p.split(' ')[0])).join(', ') : 'a busy region';
+    box.append(el('span', {
+      class: 'accent',
+      title: 'The game only hands over so many servers at a time, so the rest are found in later passes',
+      text: ` (${where} may be missing a few servers)`,
+    }));
+  }
   if (S.snapshotError && S.loaded) box.append(el('span', { class: 'accent', text: ` (last refresh failed: ${S.snapshotError})` }));
 }
 
@@ -443,6 +464,13 @@ function renderResults() {
   else box.append(detailResults());
 }
 
+function modeSelect(filterKey) {
+  return el('select', {
+    attrs: { 'data-mode-select': filterKey, 'aria-label': 'Mode' },
+    on: { change: (e) => { S.filters[filterKey].mode = e.target.value; resetPaging(); renderResults(); } },
+  });
+}
+
 function regionSelect(filterKey) {
   return el('select', {
     attrs: { 'data-region-select': filterKey, 'aria-label': 'Region' },
@@ -461,6 +489,20 @@ function fillRegionSelects() {
     if (current && !codes.includes(current)) sel.append(el('option', { text: regionName(current), attrs: { value: current } }));
     sel.value = current;
   });
+  const modes = allModes();
+  document.querySelectorAll('[data-mode-select]').forEach((sel) => {
+    const key = sel.dataset.modeSelect;
+    const current = S.filters[key].mode;
+    sel.textContent = '';
+    sel.append(el('option', { text: 'All modes', attrs: { value: '' } }));
+    sel.append(el('option', { text: 'Standard only', attrs: { value: 'standard' } }));
+    modes.forEach(([id, label]) => sel.append(el('option', { text: label, attrs: { value: id } })));
+    if (current && current !== 'standard' && !modes.some(([id]) => id === current)) {
+      sel.append(el('option', { text: current.replace(/^other:/, ''), attrs: { value: current } }));
+    }
+    sel.value = current;
+  });
+
   const home = $('set-home');
   if (home) {
     home.textContent = '';
@@ -471,6 +513,9 @@ function fillRegionSelects() {
 }
 
 function resetPaging() { S.shown.official = PAGE_SIZE; S.shown.community = PAGE_SIZE; }
+
+/** Refresh both dropdowns after new data arrives. */
+function fillModeSelects() { fillRegionSelects(); }
 
 function searchBox(filterKey, placeholder) {
   const input = el('input', {
@@ -556,6 +601,11 @@ function applyFilters(list, f) {
       regionName(s.region).toLowerCase().includes(q));
   }
   if (f.region) list = list.filter((s) => s.region === f.region);
+  if (f.mode) {
+    list = f.mode === 'standard'
+      ? list.filter((s) => (s.rulesets || []).every((r) => r === 'standard'))
+      : list.filter((s) => (s.rulesets || []).includes(f.mode));
+  }
   if (S.settings.onlyWithSpace) list = list.filter((s) => !s.offline && s.max > 0 && s.players < s.max);
   if (S.settings.hideEmpty) list = list.filter((s) => s.offline || s.players > 0);
   if (S.settings.hidePassworded) list = list.filter((s) => !s.locked);
@@ -572,15 +622,36 @@ function starButton(server) {
   }, icon('star'));
 }
 
+/** "Full (100 / 100)" plus the queue, when the source checked it recently. */
+function queueText(s) {
+  const q = s.queue;
+  if (!q) return '';
+  if (q.full) return ' · queue full';
+  if (q.waiting === 0) return ' · nobody waiting';
+  if (q.waiting > 0) return ` · ${q.waiting} waiting`;
+  return '';
+}
+
 function playersCell(s) {
   if (s.offline) return el('td', { class: 'dim', text: 'Offline' });
   const pct = s.max ? Math.min(100, Math.round((s.players / s.max) * 100)) : 0;
   let label;
   if (s.players === 0) label = el('span', { class: 'tag-empty', text: `Empty (0 / ${s.max})` });
-  else if (s.max && s.players >= s.max) label = el('span', { class: 'tag-full', text: `Full (${s.players} / ${s.max})` });
-  else label = `${s.players} / ${s.max}`;
+  else if (s.max && s.players >= s.max) {
+    label = el('span', { class: 'tag-full' }, `Full (${s.players} / ${s.max})`,
+      s.queue ? el('span', { class: 'queue-note', text: queueText(s) }) : null);
+  } else label = `${s.players} / ${s.max}`;
   const bar = el('div', { class: 'bar' }, el('span', { style: { width: `${pct}%` } }));
-  return el('td', { title: `${s.players} of ${s.max} players` }, label, bar);
+  const when = s.queue && s.queue.at ? `, queue checked ${ago(Date.parse(s.queue.at))}` : '';
+  return el('td', { title: `${s.players} of ${s.max} players${when}` }, label, bar);
+}
+
+/** How old this row is, when it is noticeably older than the rest of the list. */
+function stalenessNote(s) {
+  if (s.offline || !s.seenAt) return null;
+  const age = Date.now() - Date.parse(s.seenAt);
+  if (!Number.isFinite(age) || age < 4 * 60 * 1000) return null;
+  return el('span', { class: 'badge stale-badge', title: 'Busy regions are listed in batches, so this row is older than the rest of the list', text: `seen ${ago(Date.parse(s.seenAt))}` });
 }
 
 function joinButton(server, big) {
@@ -594,9 +665,28 @@ function joinButton(server, big) {
   }, icon('player-play'), big ? 'Join server' : 'Join');
 }
 
+/*
+ * The badges after a server's name: Limited, Infantry only, Hardcore, and
+ * anything else the game tags a server with. These come from the raw game
+ * tags, so a mode added in future shows up without the app being updated.
+ */
 function rulesetBadges(s) {
-  return (s.rulesets || []).filter((r) => r !== 'standard').map((r) =>
-    el('span', { class: 'badge', text: r === 'infantry-only' ? 'Infantry only' : r[0].toUpperCase() + r.slice(1) }));
+  const labels = Array.isArray(s.ruleLabels) ? s.ruleLabels : [];
+  return labels.map((label) => el('span', {
+    class: `badge${/^limited$/i.test(label) ? ' limited' : ''}`,
+    text: label,
+  }));
+}
+
+/** Every mode currently running, for the filter dropdown. */
+function allModes() {
+  const seen = new Map();
+  for (const s of S.servers) {
+    const ids = s.rulesets || [];
+    const labels = s.ruleLabels || [];
+    ids.forEach((id, i) => { if (id !== 'standard' && !seen.has(id)) seen.set(id, labels[i] || id); });
+  }
+  return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1]));
 }
 
 function emptyState(iconName, title, textLine, action) {
@@ -611,10 +701,13 @@ function retryButton() {
 function serverTable(list, tabKey, options) {
   const opts = options || {};
   const rows = list.map((s) => {
+    // The name is held in its own span so a long one shortens with "..."
+    // while the badges beside it keep their space and stay readable.
     const nameCell = el('td', { class: 'name-cell', title: s.name },
-      s.name, ' ',
-      s.type === 'official' && opts.showType ? el('span', { class: 'badge official', text: 'Official' }) : null, ' ',
+      el('span', { class: 'name-text', text: s.name }),
+      s.type === 'official' && opts.showType ? el('span', { class: 'badge official', text: 'Official' }) : null,
       rulesetBadges(s),
+      stalenessNote(s),
       s.legacy ? el('span', { class: 'badge', text: 'Add again by join code' }) : null);
     const star = s.legacy
       ? el('button', { class: 'star-btn on', title: 'Remove', attrs: { 'aria-label': 'Remove' }, on: { click: (e) => { e.stopPropagation(); removeFavouriteKey(s.key, s.name); } } }, icon('star'))
@@ -671,6 +764,7 @@ function serversToolbar() {
     serverTypeSwitch(),
     searchBox(key, 'Search name, map, region or join code'),
     regionSelect(key),
+    modeSelect(key),
     filterChips(),
   );
 }
@@ -740,6 +834,7 @@ function favToolbar() {
     addCodeBox(),
     searchBox('fav', 'Search favourites'),
     regionSelect('fav'),
+    modeSelect('fav'),
     filterChips(),
   );
 }
@@ -748,11 +843,11 @@ function favToolbar() {
 function favRows() {
   return S.favourites.map((f) => {
     if (isLegacyKey(f.key)) {
-      return { key: f.key, legacy: true, offline: true, code: null, name: f.name || 'Saved server', region: f.region, type: f.official ? 'official' : 'community', players: 0, max: 0, rulesets: [] };
+      return { key: f.key, legacy: true, offline: true, code: null, name: f.name || 'Saved server', region: f.region, type: f.official ? 'official' : 'community', players: 0, max: 0, rulesets: [], ruleLabels: [] };
     }
     const live = S.byCode.get(f.key);
     if (live) return live;
-    return { key: f.key, code: f.key, offline: true, name: f.name || `Server ${f.key}`, region: f.region, type: f.official ? 'official' : 'community', players: 0, max: 0, locked: false, rulesets: [] };
+    return { key: f.key, code: f.key, offline: true, name: f.name || `Server ${f.key}`, region: f.region, type: f.official ? 'official' : 'community', players: 0, max: 0, locked: false, rulesets: [], ruleLabels: [] };
   });
 }
 
@@ -1033,6 +1128,11 @@ function showSettingsPage(which) {
 function openSettings(page) {
   fillRegionSelects();
   $('set-refresh').value = String(S.settings.refreshMinutes);
+  const srcNote = $('set-refresh-note');
+  if (srcNote && S.sourceRefreshMins) {
+    const mins = S.sourceRefreshMins >= 1 ? `${Math.round(S.sourceRefreshMins * 10) / 10} minutes` : 'under a minute';
+    srcNote.textContent = `Right now the source rebuilds its list about every ${mins}, so refreshing faster than that won't show anything new. The refresh arrow at the top always checks straight away.`;
+  }
   $('set-launch').checked = S.settings.launchGame;
   $('squad-name').value = S.settings.squadName || '';
   $('squad-webhook').value = S.settings.squadWebhook || '';

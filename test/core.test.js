@@ -7,7 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { WardogsApi, cleanCode, isJoinCode, modeLabel, slim, retryAfterMs, MAX_PER_MINUTE } = require('../src/main/api');
+const { WardogsApi, cleanCode, isJoinCode, modeLabel, readRules, tidyTag, slim, retryAfterMs, MAX_PER_MINUTE } = require('../src/main/api');
 const { regionGroup } = require('../src/main/ping');
 const { Store, MAX_FAVOURITES } = require('../src/main/store');
 const { Squad, newSquad, makeInvite, readInvite, checkApiUrl, checkWebhook, cleanName } = require('../src/main/squad');
@@ -156,6 +156,70 @@ test('join codes, mode names and Retry-After helpers', () => {
   assert.strictEqual(retryAfterMs(undefined), 60000);
   assert.strictEqual(retryAfterMs('1'), 5000, 'minimum 5 s');
   assert.strictEqual(retryAfterMs('99999'), 600000, 'maximum 10 min');
+});
+
+test('server rules are read from the raw game tags, both spellings', () => {
+  // Shapes taken from the live server list on 14 December 2026.
+  const official = slim({ serverId: '970266', type: 'official', region: 'asia-se',
+    mode: { experience: 'Bakurani_KOTH_02+LimitedGear', gameMode: 'GM_Session_C', modifiers: ['LimitedGear'] } });
+  assert.deepStrictEqual(official.rulesets, ['limited'], 'official spelling');
+  assert.deepStrictEqual(official.ruleLabels, ['Limited']);
+
+  const community = slim({ serverId: '874dbb1a-a3c9-4e93-b555-6f8af9215f9f', type: 'community',
+    mode: { experience: 'Madrid_KOTH_01+KOTH_InfantryOnly+KOTH_LimitedGear', modifiers: ['KOTH_InfantryOnly', 'KOTH_LimitedGear'] } });
+  assert.deepStrictEqual(community.rulesets, ['infantry-only', 'limited'], 'both rules kept');
+  assert.deepStrictEqual(community.ruleLabels, ['Infantry only', 'Limited']);
+
+  const plain = slim({ mode: { experience: 'Detroit_KOTH_01', modifiers: [] } });
+  assert.deepStrictEqual(plain.rulesets, ['standard']);
+  assert.deepStrictEqual(plain.ruleLabels, [], 'a normal server gets no badges');
+
+  // A tag the app has never seen must still appear, readably. This one is
+  // deliberately made up and is NOT a real WARDOGS mode: it only proves that
+  // a mode added in a future season would show up without an app update.
+  const future = slim({ mode: { experience: 'Sabatulo_KOTH_01+KOTH_MadeUpTestMode', modifiers: ['KOTH_MadeUpTestMode'] } });
+  assert.deepStrictEqual(future.ruleLabels, ['Made Up Test Mode'], 'unknown tags are shown, not dropped');
+
+  assert.strictEqual(tidyTag('KOTH_LimitedGear'), 'Limited Gear');
+  assert.strictEqual(tidyTag(''), '');
+});
+
+test('the API\'s own ruleset list is ignored, because it misses Limited', () => {
+  // The live API returns rulesets ["standard"] for this server even though it
+  // is a Limited server; we must not take its word for it.
+  const s = slim({ rulesets: ['standard'], mode: { modifiers: ['LimitedGear'] } });
+  assert.deepStrictEqual(s.rulesets, ['limited']);
+});
+
+test('queue readings and last-seen times are carried through', () => {
+  const s = slim({ players: 100, maxPlayers: 100, observedAt: '2026-12-14T13:32:57.164Z',
+    queue: { waiting: 8, full: false, checkedAt: '2026-12-14T13:30:34.161Z' } });
+  assert.strictEqual(s.queue.waiting, 8);
+  assert.strictEqual(s.queue.full, false);
+  assert.strictEqual(s.seenAt, '2026-12-14T13:32:57.164Z');
+
+  const noQueue = slim({ players: 50, maxPlayers: 100, queue: null });
+  assert.strictEqual(noQueue.queue, null, 'no reading means unknown, not empty');
+
+  const queueFull = slim({ queue: { waiting: null, full: true, checkedAt: '2026-12-14T13:30:34.161Z' } });
+  assert.strictEqual(queueFull.queue.waiting, null);
+  assert.strictEqual(queueFull.queue.full, true);
+});
+
+test('every region the live list uses has a ping target', () => {
+  const { DATA_CENTRES } = require('../src/main/ping');
+  // The full region list as the API reported it on 14 December 2026.
+  const live = ['asia-central', 'asia-east', 'asia-se', 'asia-west', 'eu-central', 'eu-east',
+    'eu-south', 'eu-west', 'na-central', 'na-east', 'na-north', 'na-west', 'oceania',
+    'south-africa', 'south-america'];
+  for (const r of live) {
+    const group = regionGroup(r);
+    assert.ok(group, `${r} should map to a part of the world`);
+    assert.ok(DATA_CENTRES[group], `${r} -> ${group} should have a data centre`);
+  }
+  // South Africa must not be measured against North America: "africa" contains "ca".
+  assert.strictEqual(regionGroup('south-africa'), 'africa');
+  assert.strictEqual(regionGroup('asia-se'), 'asia-southeast');
 });
 
 test('region codes map to the right part of the world', () => {

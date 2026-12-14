@@ -79,9 +79,69 @@ function modeLabel(mode) {
 const int = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0);
 const text = (v, max = 120) => (typeof v === 'string' ? v.slice(0, max) : '');
 
+/*
+ * Working out which rules a server runs.
+ *
+ * The game tags a server by sticking extras on the end of its mode name with
+ * a "+", for example:
+ *     Bakurani_KOTH_02+LimitedGear                 (an official Limited server)
+ *     Madrid_KOTH_01+KOTH_InfantryOnly+KOTH_LimitedGear  (a community one)
+ *
+ * The same rule is spelled differently on official and community servers
+ * (LimitedGear vs KOTH_LimitedGear), so we match on the meaningful word
+ * rather than the whole tag.
+ *
+ * We work these out ourselves instead of using the API's own tidy list,
+ * because that list only knows standard, hardcore and infantry-only: a
+ * Limited server comes back labelled "standard", and a server that is both
+ * Infantry Only and Limited loses the Limited part altogether.
+ *
+ * Anything we don't recognise is still shown, tidied up, so a mode added to
+ * the game in future appears by itself without the app needing an update.
+ */
+// Only tags confirmed in the live server list (14 December 2026) are named
+// here. Anything else is still shown, via the fallback below, so nothing is
+// guessed and nothing is hidden.
+const KNOWN_RULES = [
+  { id: 'limited', match: /limitedgear/i, label: 'Limited' },
+  { id: 'infantry-only', match: /infantryonly/i, label: 'Infantry only' },
+  { id: 'hardcore', match: /hardcore/i, label: 'Hardcore' },
+];
+
+/** "KOTH_LimitedGear" -> "Limited"; "KOTH_SomethingNew" -> "Something New". */
+function tidyTag(tag) {
+  const raw = String(tag || '').replace(/^(KOTH|GM|TDM)[_-]/i, '').replace(/[_-]+/g, ' ').trim();
+  if (!raw) return '';
+  // "SomethingNew" -> "Something New"
+  return raw.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+}
+
+/**
+ * Returns { ids, labels } for one server's extra rules.
+ * ids are for filtering, labels are the badges shown on screen.
+ */
+function readRules(mode) {
+  const tags = Array.isArray(mode && mode.modifiers) ? mode.modifiers : [];
+  const ids = [];
+  const labels = [];
+  for (const tag of tags) {
+    const known = KNOWN_RULES.find((r) => r.match.test(String(tag)));
+    if (known) {
+      if (!ids.includes(known.id)) { ids.push(known.id); labels.push(known.label); }
+      continue;
+    }
+    const tidy = tidyTag(tag);
+    if (tidy && !labels.includes(tidy)) { ids.push(`other:${tidy.toLowerCase()}`); labels.push(tidy); }
+  }
+  if (!ids.length) { ids.push('standard'); }
+  return { ids, labels: labels.map((l) => text(l, 30)) };
+}
+
 /** One server, reduced to exactly what the screen uses. */
 function slim(s) {
   const code = isJoinCode(s && s.serverId) ? s.serverId : null;
+  const rules = readRules(s && s.mode);
+  const q = (s && s.queue) || null;
   return {
     id: text(s && s.id, 64),
     code,
@@ -94,7 +154,19 @@ function slim(s) {
     number: int(s && s.serverNumber),
     map: text(s && s.map && (s.map.variant || s.map.base), 60) || null,
     mode: text(modeLabel(s && s.mode), 60),
-    rulesets: Array.isArray(s && s.rulesets) ? s.rulesets.map((r) => text(r, 30)).filter(Boolean) : ['standard'],
+    rulesets: rules.ids,
+    ruleLabels: rules.labels,
+    // When the collector last actually saw this server. Busy regions are listed
+    // in batches, so a row can be older than the rest of the list.
+    seenAt: text(s && s.observedAt, 40) || null,
+    // People waiting to get into a full server, when it was checked recently.
+    // waiting is null when the queue itself is full: that means "we couldn't
+    // tell how many", never "nobody". Keep it null so the screen says so.
+    queue: q ? {
+      waiting: q.waiting == null || !Number.isFinite(Number(q.waiting)) ? null : Math.max(0, Math.round(Number(q.waiting))),
+      full: Boolean(q.full),
+      at: text(q.checkedAt, 40) || null,
+    } : null,
   };
 }
 
@@ -136,6 +208,13 @@ class WardogsApi {
     const r = await this._get('/v1/snapshot', {}, TTL.snapshot, (body) => ({
       servers: (Array.isArray(body && body.data) ? body.data : []).map(slim),
       stale: Boolean(body && body.meta && body.meta.stale),
+      // False when a busy region held more servers than the game hands over at
+      // once, so some may be missing from this list.
+      complete: body && body.meta && body.meta.complete === false ? false : true,
+      partial: Array.isArray(body && body.meta && body.meta.partial) ? body.meta.partial.map((p) => text(p, 60)) : [],
+      // How often the source itself refreshes, in seconds. Polling faster than
+      // this cannot return anything new.
+      refreshSeconds: Number.isFinite(Number(body && body.meta && body.meta.refreshSeconds)) ? Number(body.meta.refreshSeconds) : null,
       sourceTime: text(body && body.meta && body.meta.fetchedAt, 40) || null,
     }));
     return r;
@@ -293,5 +372,5 @@ function retryAfterMs(value) {
 }
 
 module.exports = {
-  WardogsApi, ApiError, cleanCode, isJoinCode, modeLabel, slim, retryAfterMs, TTL, MAX_PER_MINUTE, BASE_URL,
+  WardogsApi, ApiError, cleanCode, isJoinCode, modeLabel, readRules, tidyTag, slim, retryAfterMs, TTL, MAX_PER_MINUTE, BASE_URL,
 };

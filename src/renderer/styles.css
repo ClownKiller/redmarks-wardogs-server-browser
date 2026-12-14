@@ -178,6 +178,16 @@ table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .check input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--orange); flex-shrink: 0; }
 .check small { display: block; font-size: 14px; font-weight: 400; color: var(--grey); margin-top: 3px; }
 
+/* ---------- modes, queue and freshness ---------- */
+/* Badges sit beside the name and never get cut off by a long server name. */
+.list td.name-cell { display: flex; align-items: center; gap: 6px; }
+.name-cell .name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 3em; }
+.name-cell .badge { flex-shrink: 0; }
+
+.badge.limited { border-color: #C77DFF; color: #C77DFF; }
+.badge.stale-badge { border-color: var(--line-strong); color: var(--dim); }
+.queue-note { color: var(--grey); font-weight: 400; }
+
 /* ---------- server list extras ---------- */
 .list-head { display: flex; justify-content: space-between; align-items: baseline; margin: 16px 0 6px; }
 .more-row { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
