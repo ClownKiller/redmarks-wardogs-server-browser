@@ -27,7 +27,7 @@ const S = {
   view: 'servers',
   builtView: null,
   serverType: 'official',           // Servers tab switch
-  settings: { homeRegion: '', refreshMinutes: 5, hidePassworded: false, onlyWithSpace: false, hideEmpty: false, launchGame: true, autoCheckUpdates: true },
+  settings: { homeRegion: '', refreshMinutes: 5, hidePassworded: false, onlyWithSpace: false, hideEmpty: false, launchGame: true, autoCheckUpdates: true, homeRegionOnly: true },
   favourites: [],                   // [{ key: joinCode, name, region, official }]
   servers: [],                      // every server right now (slim objects from main)
   byCode: new Map(),                // join code -> server
@@ -142,6 +142,18 @@ const isLegacyKey = (key) => String(key).includes('|');
 async function loadSettings() {
   const r = await rm.settingsGet();
   if (r.ok) S.settings = r.settings;
+  applyStartRegion();
+}
+
+/**
+ * Point the Official and Community lists at the home region (when that
+ * setting is on), or back to all regions (when it's off). Favourites always
+ * show everything, since you saved those on purpose.
+ */
+function applyStartRegion() {
+  const region = S.settings.homeRegionOnly !== false && S.settings.homeRegion ? S.settings.homeRegion : '';
+  S.filters.official.region = region;
+  S.filters.community.region = region;
 }
 
 async function loadFavourites() {
@@ -296,6 +308,8 @@ async function autoPickHomeRegion() {
   if (best && !S.settings.homeRegion) {
     const s = await rm.settingsSave({ homeRegion: best.code });
     if (s.ok) S.settings = s.settings;
+    applyStartRegion();
+    resetPaging();
     toast(`Home region set to ${regionName(best.code)}, your closest. You can change it in settings.`);
     fillRegionSelects();
     renderStats();
@@ -1212,6 +1226,7 @@ function openSettings(page) {
     srcNote.textContent = `Right now the source rebuilds its list about every ${mins}, so refreshing faster than that won't show anything new. The refresh arrow at the top always checks straight away.`;
   }
   $('set-launch').checked = S.settings.launchGame;
+  $('set-home-only').checked = S.settings.homeRegionOnly !== false;
   $('set-auto-update').checked = S.settings.autoCheckUpdates !== false;
   $('squad-name').value = S.settings.squadName || '';
   $('squad-webhook').value = S.settings.squadWebhook || '';
@@ -1250,8 +1265,19 @@ function wireFrame() {
     const r = await rm.settingsSave({ homeRegion: e.target.value });
     if (r.ok) S.settings = r.settings;
     if (!S.settings.homeRegion) { S.autoPicked = false; autoPickHomeRegion(); }
+    applyStartRegion();
+    resetPaging();
+    fillRegionSelects();
     renderStats();
-    if (S.view === 'regions') renderResults();
+    if (S.view !== 'detail') renderResults();
+  });
+  $('set-home-only').addEventListener('change', async (e) => {
+    const r = await rm.settingsSave({ homeRegionOnly: e.target.checked });
+    if (r.ok) S.settings = r.settings;
+    applyStartRegion();
+    resetPaging();
+    fillRegionSelects();
+    if (S.view !== 'detail') renderResults();
   });
   $('set-launch').addEventListener('change', async (e) => {
     const r = await rm.settingsSave({ launchGame: e.target.checked });

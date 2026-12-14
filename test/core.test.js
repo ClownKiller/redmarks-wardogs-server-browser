@@ -623,3 +623,14 @@ test('unknown or broken match start times are treated as unknown', () => {
   assert.strictEqual(readMatchStart({ MatchStartUTC: 'int64:12' }), null, 'nonsense date');
   assert.strictEqual(readMatchStart({ MatchStartUTC: 'str:hello' }), null);
 });
+
+test('"only my home region" is on by default, saved, and kept for people upgrading', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-home-'));
+  // Settings saved by an older version, before this switch existed.
+  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ homeRegion: 'oceania', launchGame: true }));
+  const store = new Store(dir);
+  assert.strictEqual(store.getSettings().homeRegionOnly, true, 'upgraders get it switched on');
+  assert.strictEqual(store.getSettings().homeRegion, 'oceania', 'their home region is kept');
+  store.saveSettings({ homeRegionOnly: false });
+  assert.strictEqual(new Store(dir).getSettings().homeRegionOnly, false, 'turning it off sticks');
+});
