@@ -58,6 +58,9 @@ const S = {
   },
   shown: { official: PAGE_SIZE, community: PAGE_SIZE },
   squad: { members: [], error: '', loading: false, at: 0 },
+  weather: new Map(),          // join code -> { key, sky, matchStart, at }
+  weatherPending: new Set(),   // join codes being looked up right now
+  rowObserver: null,
   lastRefresh: 0,
   nextRefresh: 0,
   refreshing: false,
@@ -236,6 +239,11 @@ async function loadDetail() {
   if (sel !== S.selected) return; // user picked another server meanwhile
   S.detailLoading = false;
   S.live = live.ok ? live.data : null;
+  // The details lookup carries the weather too: remember it for the list.
+  const row = S.byCode.get(sel.code);
+  if (S.live && row) {
+    S.weather.set(sel.code, { key: weatherKey(row), sky: S.live.sky || null, matchStart: S.live.matchStart || null, at: Date.now() });
+  }
   if (hist.ok) S.history = hist.data;
   else {
     S.history = null;
@@ -697,9 +705,67 @@ function retryButton() {
   return el('button', { class: 'btn', on: { click: refreshAll } }, icon('refresh'), 'Try again');
 }
 
+/*
+ * Weather.
+ *
+ * The full server list doesn't include weather, so it's looked up one server
+ * at a time - but only for rows you can actually see. Each answer is kept
+ * until the server changes map or restarts, or for ten minutes, whichever is
+ * first. Lookups go through the same polite, rate-limited queue as
+ * everything else, and no more than a handful wait at once, so scrolling
+ * fast never floods the source.
+ */
+const WEATHER_KEEP_MS = 10 * 60 * 1000;
+const WEATHER_MAX_WAITING = 12;
+
+const weatherKey = (s) => `${s.id || ''}|${s.map || ''}`;
+
+function cachedWeather(s) {
+  const w = s.code ? S.weather.get(s.code) : null;
+  if (!w || w.key !== weatherKey(s) || Date.now() - w.at > WEATHER_KEEP_MS) return null;
+  return w;
+}
+
+function requestWeather(s) {
+  if (!s || !s.code || s.offline || s.legacy) return;
+  if (cachedWeather(s) || S.weatherPending.has(s.code)) return;
+  if (S.weatherPending.size >= WEATHER_MAX_WAITING) return; // asked again next time it's on screen
+  S.weatherPending.add(s.code);
+  rm.server({ code: s.code }).then((r) => {
+    S.weatherPending.delete(s.code);
+    if (!r.ok || !r.data) return;
+    S.weather.set(s.code, { key: weatherKey(s), sky: r.data.sky || null, matchStart: r.data.matchStart || null, at: Date.now() });
+    scheduleRender();
+  });
+}
+
+/** Look up weather for table rows as they scroll into view. */
+function watchRows(pairs) {
+  if (S.rowObserver) S.rowObserver.disconnect();
+  if (!pairs.length || typeof IntersectionObserver === 'undefined') return;
+  const byRow = new Map(pairs);
+  S.rowObserver = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) requestWeather(byRow.get(e.target));
+  }, { root: $('view'), rootMargin: '80px 0px' });
+  for (const [row] of pairs) S.rowObserver.observe(row);
+}
+
+/** Map name, with the weather underneath once it's known. */
+function mapCell(s) {
+  if (s.offline) return el('td', { text: '–' });
+  const w = cachedWeather(s);
+  const sky = w && w.sky;
+  const line = sky
+    ? el('div', { class: `weather${/rain/i.test(sky.weather) ? ' rain' : ''}`, title: `Game's name for this sky: ${sky.raw}` },
+      icon(sky.icon), ` ${sky.weather}`, sky.time ? el('span', { class: 'weather-time', text: ` · ${sky.time}` }) : null)
+    : null;
+  return el('td', { class: 'map-cell' }, el('div', { class: 'map-name', text: s.map || '–' }), line);
+}
+
 /** The shared server table used by Servers and Favourites. */
 function serverTable(list, tabKey, options) {
   const opts = options || {};
+  const watched = [];
   const rows = list.map((s) => {
     // The name is held in its own span so a long one shortens with "..."
     // while the badges beside it keep their space and stay readable.
@@ -712,14 +778,14 @@ function serverTable(list, tabKey, options) {
     const star = s.legacy
       ? el('button', { class: 'star-btn on', title: 'Remove', attrs: { 'aria-label': 'Remove' }, on: { click: (e) => { e.stopPropagation(); removeFavouriteKey(s.key, s.name); } } }, icon('star'))
       : starButton(s);
-    return el('tr', {
+    const row = el('tr', {
       class: s.offline ? 'offline' : '',
       title: s.legacy ? 'Saved by an older version' : 'Show server details',
       on: { click: () => { if (!s.legacy) openDetail(s); } },
     },
     el('td', null, star),
     nameCell,
-    el('td', { text: s.offline ? '–' : (s.map || '–') }),
+    mapCell(s),
     el('td', { class: 'sub', text: s.offline ? '–' : (s.mode || '–') }),
     el('td', { class: 'sub', text: regionName(s.region) }),
     playersCell(s),
@@ -727,12 +793,15 @@ function serverTable(list, tabKey, options) {
     el('td', { title: s.locked ? 'Password needed' : 'No password' }, s.offline ? '' : icon(s.locked ? 'lock' : 'lock-open', s.locked ? 'accent' : '')),
     el('td', { class: 'join-cell' }, joinButton(s)),
     );
+    watched.push([row, s]);
+    return row;
   });
+  requestAnimationFrame(() => watchRows(watched));
   return table(tabKey, [
     { id: 'star', label: '', width: '40px', sort: false },
     { id: 'name', label: 'Server' },
-    { id: 'map', label: 'Map', width: '11%' },
-    { id: 'mode', label: 'Mode', width: '13%' },
+    { id: 'map', label: 'Map and weather', width: '16%' },
+    { id: 'mode', label: 'Mode', width: '11%' },
     { id: 'region', label: 'Region', width: '15%' },
     { id: 'players', label: 'Players', width: '15%', defaultDir: -1 },
     { id: 'ping', label: 'Ping (est.)', width: '9%', cls: 'num' },
@@ -985,6 +1054,13 @@ function squadResults() {
 //  Tab: Details
 // ============================================================
 
+/** "48 min" or "1 h 12 min" since a time. */
+function sinceText(ms) {
+  const mins = Math.max(0, Math.round((Date.now() - ms) / 60000));
+  if (mins < 60) return `${mins} min`;
+  return `${Math.floor(mins / 60)} h ${mins % 60} min`;
+}
+
 function info(label, value, extra) {
   return el('div', { class: 'info' }, el('div', { class: 'k', text: label }),
     el('div', { class: 'v', title: typeof value === 'string' ? value : null }, value, extra || null));
@@ -1054,6 +1130,8 @@ function detailResults() {
       info('Cash limit', live ? rangeText(live.cash) : '…'),
       info('Ping (est.)', pingText(pingFor(region))),
       info('Game build', live && live.build ? live.build : '–'),
+      info('Weather', live && live.sky ? `${live.sky.weather}${live.sky.time ? `, ${live.sky.time.toLowerCase()}` : ''}` : (live ? 'Unknown' : '…')),
+      info('Match running', live && live.matchStart ? sinceText(live.matchStart) : (live ? 'Unknown' : '…')),
     ));
   }
   parts.push(el('div', { class: 'info-grid' }, el('div', { class: 'info wide' }, el('div', { class: 'k', text: 'Join code' }), el('div', { class: 'v' }, codeValue))));

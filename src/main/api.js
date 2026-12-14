@@ -170,8 +170,85 @@ function slim(s) {
   };
 }
 
+/*
+ * Weather and time of day.
+ *
+ * The game names each map's sky as one word, time of day then weather:
+ *     DayLateRain  =  Day + Late + Rain
+ * The names below are every value seen across about 1,900 map changes on 13
+ * servers (all regions, official and community) on 14 December 2026:
+ *     DayClear, DayLateRain, DayLateGray, DayLateClear, DayEarlyClear,
+ *     DayEarlyFog, DayLateGrayFog, DayEndClear
+ * sowd.gg also shows DayStartClear. There is only one rain setting.
+ *
+ * A name we haven't seen is split into words and shown as it is, so a new
+ * sky (night, storms...) appears without the app needing an update.
+ */
+const TIME_WORDS = {
+  Start: 'Dawn',
+  Early: 'Morning',
+  Late: 'Afternoon',
+  End: 'Dusk',
+};
+const WEATHER = [
+  // Checked in order: GrayFog must be tested before Gray and Fog.
+  { word: 'GrayFog', label: 'Overcast and fog', icon: 'mist' },
+  { word: 'Rain', label: 'Rain', icon: 'cloud-rain' },
+  { word: 'Fog', label: 'Fog', icon: 'cloud-fog' },
+  { word: 'Gray', label: 'Overcast', icon: 'cloud' },
+  { word: 'Clear', label: 'Clear', icon: 'sun' },
+];
+
+/** "DayLateRain" -> { weather: 'Rain', time: 'Afternoon', icon: 'cloud-rain', raw } */
+function readSky(raw) {
+  const sky = String(raw || '').trim();
+  if (!sky || !/^[A-Za-z0-9]{1,60}$/.test(sky)) return null;
+
+  let rest = sky;
+  let time = '';
+  if (/^Day/.test(rest)) {
+    rest = rest.slice(3);
+    const t = Object.keys(TIME_WORDS).find((w) => rest.startsWith(w));
+    if (t) { time = TIME_WORDS[t]; rest = rest.slice(t.length); } else { time = 'Midday'; }
+  }
+  const known = WEATHER.find((w) => rest === w.word);
+  if (known && time) return { weather: known.label, time, icon: known.icon, raw: sky };
+
+  // Something new: show the game's own words, split up, with a neutral icon.
+  const words = sky.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+  return { weather: words, time: '', icon: 'cloud-question', raw: sky };
+}
+
+/** The type prefix the game puts on attributes: "str:DayClear" -> "DayClear". */
+function attr(attributes, name) {
+  const v = attributes && typeof attributes[name] === 'string' ? attributes[name] : '';
+  const i = v.indexOf(':');
+  return i >= 0 ? v.slice(i + 1) : v;
+}
+
+/**
+ * When the current match started, from MatchStartUTC. The game stores it as
+ * .NET "ticks": tenths of a microsecond since 1 January in year 1. That
+ * number is too big for ordinary JavaScript numbers, so BigInt is used.
+ * -1 means unknown.
+ */
+const TICKS_AT_1970 = 621355968000000000n;
+function readMatchStart(attributes) {
+  const raw = attr(attributes, 'MatchStartUTC');
+  if (!/^\d{1,20}$/.test(raw)) return null;
+  const ticks = BigInt(raw);
+  if (ticks <= TICKS_AT_1970) return null;
+  const ms = Number((ticks - TICKS_AT_1970) / 10000n);
+  // Ignore nonsense: more than a day in the future, or before WARDOGS existed.
+  if (ms > Date.now() + 86400000 || ms < Date.UTC(2026, 0, 1)) return null;
+  return ms;
+}
+
 function slimDetail(s) {
   const base = slim(s);
+  const attributes = (s && s.attributes) || {};
+  base.sky = readSky(attr(attributes, 'Sky'));
+  base.matchStart = readMatchStart(attributes);
   const lvl = (s && s.level) || {};
   const cash = (s && s.cash) || {};
   const numOrNull = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -372,5 +449,5 @@ function retryAfterMs(value) {
 }
 
 module.exports = {
-  WardogsApi, ApiError, cleanCode, isJoinCode, modeLabel, readRules, tidyTag, slim, retryAfterMs, TTL, MAX_PER_MINUTE, BASE_URL,
+  WardogsApi, ApiError, cleanCode, isJoinCode, modeLabel, readRules, tidyTag, readSky, readMatchStart, slim, slimDetail, retryAfterMs, TTL, MAX_PER_MINUTE, BASE_URL,
 };

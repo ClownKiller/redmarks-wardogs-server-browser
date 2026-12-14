@@ -7,7 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { WardogsApi, cleanCode, isJoinCode, modeLabel, readRules, tidyTag, slim, retryAfterMs, MAX_PER_MINUTE } = require('../src/main/api');
+const { WardogsApi, cleanCode, isJoinCode, modeLabel, readRules, tidyTag, readSky, readMatchStart, slim, slimDetail, retryAfterMs, MAX_PER_MINUTE } = require('../src/main/api');
 const { regionGroup } = require('../src/main/ping');
 const { Store, MAX_FAVOURITES } = require('../src/main/store');
 const { Squad, newSquad, makeInvite, readInvite, checkApiUrl, checkWebhook, cleanName } = require('../src/main/squad');
@@ -544,4 +544,56 @@ test('the build points the app at this repository\'s latest release', () => {
   assert.strictEqual(pub.provider, 'generic');
   assert.strictEqual(pub.url, 'https://github.com/ClownKiller/redmarks-wardogs-server-browser/releases/latest/download');
   assert.ok(pkg.dependencies['electron-updater'], 'the update library ships inside the app');
+});
+
+// ---------- weather and match time ----------
+
+test('every sky seen in the live data reads as plain weather and time of day', () => {
+  // All eight values found across ~1,900 map changes on 13 servers, 14 Dec 2026.
+  const expect = {
+    DayClear: ['Clear', 'Midday', 'sun'],
+    DayLateRain: ['Rain', 'Afternoon', 'cloud-rain'],
+    DayLateGray: ['Overcast', 'Afternoon', 'cloud'],
+    DayLateClear: ['Clear', 'Afternoon', 'sun'],
+    DayEarlyClear: ['Clear', 'Morning', 'sun'],
+    DayEarlyFog: ['Fog', 'Morning', 'cloud-fog'],
+    DayLateGrayFog: ['Overcast and fog', 'Afternoon', 'mist'],
+    DayEndClear: ['Clear', 'Dusk', 'sun'],
+    DayStartClear: ['Clear', 'Dawn', 'sun'], // seen on sowd.gg
+  };
+  for (const [raw, [weather, time, ic]] of Object.entries(expect)) {
+    const s = readSky(raw);
+    assert.strictEqual(s.weather, weather, raw);
+    assert.strictEqual(s.time, time, raw);
+    assert.strictEqual(s.icon, ic, raw);
+    assert.strictEqual(s.raw, raw, 'the game\'s own name is kept, for the tooltip');
+  }
+});
+
+test('a sky the app has never seen is shown in plain words, not hidden or guessed', () => {
+  const s = readSky('DayLateHeavySnow');
+  assert.strictEqual(s.weather, 'Day Late Heavy Snow');
+  assert.strictEqual(s.icon, 'cloud-question', 'a neutral icon, not a made-up one');
+  assert.strictEqual(readSky(''), null);
+  assert.strictEqual(readSky('<script>'), null, 'junk is ignored');
+});
+
+test('weather and match start are read from a real server lookup', () => {
+  // Trimmed from GET /v1/servers/970266 on 14 Dec 2026.
+  const d = slimDetail({
+    serverId: '970266', type: 'official', region: 'asia-se', players: 100, maxPlayers: 100,
+    map: { variant: 'Bakurani', base: 'Europe' },
+    mode: { experience: 'Bakurani_KOTH_02+LimitedGear', modifiers: ['LimitedGear'] },
+    attributes: { Sky: 'str:DayClear', MatchStartUTC: 'int64:639328510925370000' },
+  });
+  assert.strictEqual(d.sky.weather, 'Clear');
+  // The game counts in .NET ticks; checked independently in Python too.
+  assert.strictEqual(new Date(d.matchStart).toISOString(), '2026-12-14T13:18:12.537Z');
+});
+
+test('unknown or broken match start times are treated as unknown', () => {
+  assert.strictEqual(readMatchStart({ MatchStartUTC: 'int64:-1' }), null, '-1 means unknown');
+  assert.strictEqual(readMatchStart({}), null);
+  assert.strictEqual(readMatchStart({ MatchStartUTC: 'int64:12' }), null, 'nonsense date');
+  assert.strictEqual(readMatchStart({ MatchStartUTC: 'str:hello' }), null);
 });

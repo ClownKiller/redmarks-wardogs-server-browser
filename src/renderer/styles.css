@@ -178,6 +178,13 @@ table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .check input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--orange); flex-shrink: 0; }
 .check small { display: block; font-size: 14px; font-weight: 400; color: var(--grey); margin-top: 3px; }
 
+/* ---------- weather ---------- */
+.map-cell .map-name { overflow: hidden; text-overflow: ellipsis; }
+.weather { font-size: 14px; color: var(--grey); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; }
+.weather .ti { font-size: 15px; vertical-align: -2px; }
+.weather.rain, .weather.rain .ti { color: #7FB8E6; }
+.weather-time { color: var(--dim); }
+
 /* ---------- in-app updates ---------- */
 .update-banner {
   display: flex; align-items: center; gap: 14px;
