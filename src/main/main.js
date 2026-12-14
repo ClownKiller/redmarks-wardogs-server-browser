@@ -97,6 +97,8 @@ function start() {
   registerHandlers();
   createWindow();
   updates.start();
+  // Coming back to the app is a good moment to look for a new version.
+  win.on('focus', () => updates.poke());
 }
 
 function createWindow() {

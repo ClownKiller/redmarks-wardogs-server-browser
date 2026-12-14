@@ -25,7 +25,8 @@
  */
 
 const CHECK_DELAY_MS = 15 * 1000;            // first check, after the app settles
-const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;   // then every six hours
+const CHECK_EVERY_MS = 30 * 60 * 1000;       // then every half hour
+const FOCUS_GAP_MS = 10 * 60 * 1000;         // coming back to the app checks too, if the last try was this long ago
 
 /**
  * @param {object} opts
@@ -63,6 +64,7 @@ function createUpdates(opts) {
   // (stay quiet about a bad connection)?
   let manual = false;
   let started = false;
+  let lastTry = 0;   // when a check last began, by timer, button or focus
 
   function set(patch) {
     state = { ...state, ...patch };
@@ -121,6 +123,7 @@ function createUpdates(opts) {
     }
     if (state.phase === 'downloading' || state.phase === 'ready') return { ok: true, state };
     manual = Boolean(byUser);
+    lastTry = Date.now();
     try {
       await updater.checkForUpdates();
       return { ok: true, state };
@@ -164,7 +167,22 @@ function createUpdates(opts) {
     every(auto, CHECK_EVERY_MS);
   }
 
-  return { start, check, download, install, getState: () => state };
+  /**
+   * The user has come back to the app (clicked on it, or restored it).
+   * If it's been a while since the last look, check quietly now, so an
+   * update shows up without anyone visiting the About page.
+   */
+  function poke() {
+    if (!started || state.phase === 'unavailable') return false;
+    if (!['idle', 'latest', 'error'].includes(state.phase)) return false;
+    const s = opts.getSettings() || {};
+    if (s.autoCheckUpdates === false) return false;
+    if (Date.now() - lastTry < FOCUS_GAP_MS) return false;
+    check(false);
+    return true;
+  }
+
+  return { start, check, poke, download, install, getState: () => state };
 }
 
-module.exports = { createUpdates, CHECK_DELAY_MS, CHECK_EVERY_MS };
+module.exports = { createUpdates, CHECK_DELAY_MS, CHECK_EVERY_MS, FOCUS_GAP_MS };

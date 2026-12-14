@@ -517,10 +517,36 @@ test('automatic checks follow the setting, and run on a timer', async () => {
   on.up.start();
   on.up.start();
   assert.strictEqual(on.timers.length, 2, 'starting twice does not double up');
-  assert.ok(on.timers.find((t) => t.kind === 'repeat').ms >= 60 * 60 * 1000, 'no more than hourly');
+  assert.ok(on.timers.find((t) => t.kind === 'repeat').ms >= 15 * 60 * 1000, 'not too often');
   on.timers[0].fn();
   await new Promise((r) => setImmediate(r));
   assert.deepStrictEqual(u2.calls, ['check']);
+});
+
+test('coming back to the app checks for updates, but not too often', async () => {
+  const u = fakeUpdater({});
+  const { up } = updatesWith(u);
+  assert.strictEqual(up.poke(), false, 'nothing before the app has started');
+  up.start();
+  assert.strictEqual(up.poke(), true, 'first time back: check');
+  await new Promise((r) => setImmediate(r));
+  assert.strictEqual(up.poke(), false, 'clicking back in again straight away does not re-check');
+  assert.deepStrictEqual(u.calls, ['check']);
+
+  const off = updatesWith(fakeUpdater({}), { settings: { autoCheckUpdates: false } });
+  off.up.start();
+  assert.strictEqual(off.up.poke(), false, 'switched off means no checks');
+});
+
+test('a waiting update is found by the timer, with nobody pressing anything', async () => {
+  const u = fakeUpdater({ newer: '1.4.2' });
+  const { up, sent, timers } = updatesWith(u);
+  up.start();
+  timers.find((t) => t.kind === 'once').fn();
+  await new Promise((r) => setImmediate(r));
+  assert.strictEqual(up.getState().phase, 'available');
+  assert.ok(sent.includes('available'), 'the window was told, so the bar and button appear');
+  assert.ok(timers.find((t) => t.kind === 'repeat').ms <= 30 * 60 * 1000, 'checks at least every half hour');
 });
 
 test('running from source (not installed) reports updates as unavailable', async () => {

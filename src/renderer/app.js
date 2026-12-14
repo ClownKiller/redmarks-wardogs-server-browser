@@ -1415,6 +1415,22 @@ function renderUpdate(st) {
   // "Later" hides one particular offer. A new state brings it back.
   banner.hidden = !show || updateDismissed === key;
 
+  // The button in the title bar stays put even after "Later", so the update
+  // is never more than one click away and nobody has to find the About page.
+  const pill = $('btn-update');
+  if (pill) {
+    pill.hidden = !show;
+    pill.classList.toggle('ready', st.phase === 'ready');
+    pill.disabled = st.phase === 'downloading';
+    $('btn-update-text').textContent =
+      st.phase === 'ready' ? 'Restart to update'
+        : st.phase === 'downloading' ? `Downloading ${st.percent}%`
+          : `Update to ${st.version || 'new version'}`;
+    pill.title = st.phase === 'ready'
+      ? `Version ${st.version} is downloaded. Click to restart and install it.`
+      : `Version ${st.version} is available. Click to download it.`;
+  }
+
   if (status) {
     const lines = {
       unavailable: 'Updates work in the installed app only.',
@@ -1445,6 +1461,11 @@ function wireUpdates() {
       if (!r.ok) toast(r.error, true);
     }
     $('update-go').disabled = false;
+  });
+  $('btn-update').addEventListener('click', () => {
+    updateDismissed = '';            // bring the bar back too
+    renderUpdate(updateState);
+    $('update-go').click();          // same as the bar's main button
   });
   $('update-later').addEventListener('click', () => {
     if (updateState) updateDismissed = `${updateState.phase}:${updateState.version}`;
