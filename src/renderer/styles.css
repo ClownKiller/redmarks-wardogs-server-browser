@@ -470,3 +470,9 @@ body > header, body > nav, body > .stage, body > footer { position: relative; z-
 .stat-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat-value { font-size: 21px; line-height: 1.2; white-space: nowrap; }
 .mini-stats { margin-bottom: 8px; }
+
+/* Join buttons: their column is wide enough for the gold capitals, and the
+   button never gets clipped by the edge of the list. */
+.list td.join-cell { padding-right: 4px; overflow: visible; }
+.join-btn.small { padding: 0 10px; letter-spacing: 0.1em; white-space: nowrap; }
+.view { padding-right: 12px; }

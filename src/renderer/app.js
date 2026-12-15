@@ -929,7 +929,7 @@ function serverTable(list, tabKey, options) {
     { id: 'players', label: 'Players', width: '14%', defaultDir: -1 },
     { id: 'ping', label: 'Ping', width: '8%', cls: 'num', title: 'Estimated ping from your PC' },
     { id: 'lock', label: '', width: '36px', sort: false },
-    { id: 'join', label: '', width: '86px', sort: false },
+    { id: 'join', label: '', width: '108px', sort: false },
   ], rows);
 }
 
@@ -969,8 +969,8 @@ function typeSummary(type) {
   const label = type === 'official' ? 'Official' : 'Community';
   const card = (k, v) => el('div', { class: 'stat' }, el('div', { class: 'stat-label', text: k }), el('div', { class: 'stat-value', text: v }));
   return el('div', { class: 'mini-stats' },
-    card(`${label} players now`, fmtNum(players)),
-    card(`${label} servers online`, fmtNum(list.length)),
+    card(`${label} players`, fmtNum(players)),
+    card(`${label} servers`, fmtNum(list.length)),
     card('Servers with space', fmtNum(withSpace)),
     card('Share of all players', all ? `${Math.round((players / all) * 100)}%` : '–'),
   );
