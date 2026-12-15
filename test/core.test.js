@@ -634,3 +634,30 @@ test('"only my home region" is on by default, saved, and kept for people upgradi
   store.saveSettings({ homeRegionOnly: false });
   assert.strictEqual(new Store(dir).getSettings().homeRegionOnly, false, 'turning it off sticks');
 });
+
+test('the background picture choice is saved, and bad values fall back to the first picture', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-bg-'));
+  const store = new Store(dir);
+  assert.strictEqual(store.getSettings().background, 1, 'first picture by default');
+  store.saveSettings({ background: 4 });
+  assert.strictEqual(new Store(dir).getSettings().background, 4, 'the choice sticks');
+  for (const bad of [0, 6, 2.5, 'x', null, -1]) {
+    store.saveSettings({ background: bad });
+    assert.strictEqual(store.getSettings().background, 1, `"${bad}" is not a picture`);
+  }
+});
+
+test('every background picture the app offers actually ships with it', () => {
+  const { BACKGROUND_COUNT } = require('../src/main/store');
+  const dir = path.join(__dirname, '..', 'src', 'renderer', 'backgrounds');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'styles.css'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'app.js'), 'utf8');
+  const names = app.match(/const BACKGROUNDS = \[([^\]]*)\]/)[1].split(',').length;
+  assert.strictEqual(names, BACKGROUND_COUNT, 'the picker and the setting agree on how many pictures there are');
+  for (let i = 1; i <= BACKGROUND_COUNT; i += 1) {
+    for (const f of [`bg-${i}.jpg`, `thumb-${i}.jpg`]) {
+      assert.ok(fs.existsSync(path.join(dir, f)), `${f} is in the app`);
+      assert.ok(css.includes(`backgrounds/${f}`), `${f} is used by the styles`);
+    }
+  }
+});

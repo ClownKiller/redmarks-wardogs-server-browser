@@ -21,6 +21,9 @@ const MAX_FAVOURITES = 40; // favourites are read from the one server list, so t
  */
 const REFRESH_CHOICES = [1.5, 3, 5, 10, 15];
 
+/** How many background pictures ship in src/renderer/backgrounds. */
+const BACKGROUND_COUNT = 5;
+
 const DEFAULT_SETTINGS = {
   homeRegion: '',          // '' = not chosen yet
   refreshMinutes: 5,       // see REFRESH_CHOICES - never faster than the source updates
@@ -30,6 +33,7 @@ const DEFAULT_SETTINGS = {
   launchGame: true,        // Join button also starts WARDOGS through Steam
   autoCheckUpdates: true,  // look for a new version every few hours
   homeRegionOnly: true,    // open the server lists on the home region instead of every region
+  background: 1,           // which game picture sits behind the app (1 to BACKGROUND_COUNT)
   // Squad presence (all off until the user sets it up)
   squadName: '',           // the name shown to squad mates
   squadApiUrl: '',         // address of squad.php on the user's own website
@@ -151,6 +155,7 @@ class Store {
     s.launchGame = Boolean(s.launchGame);
     s.autoCheckUpdates = Boolean(s.autoCheckUpdates);
     s.homeRegionOnly = Boolean(s.homeRegionOnly);
+    s.background = Number.isInteger(Number(s.background)) && Number(s.background) >= 1 && Number(s.background) <= BACKGROUND_COUNT ? Number(s.background) : 1;
     for (const k of ['squadName', 'squadApiUrl', 'squadCode', 'squadKey', 'squadWebhook']) {
       s[k] = typeof s[k] === 'string' ? s[k].slice(0, 300) : '';
     }
@@ -170,4 +175,4 @@ class Store {
   }
 }
 
-module.exports = { Store, MAX_FAVOURITES, DEFAULT_SETTINGS, REFRESH_CHOICES };
+module.exports = { Store, MAX_FAVOURITES, DEFAULT_SETTINGS, REFRESH_CHOICES, BACKGROUND_COUNT };

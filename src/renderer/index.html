@@ -10,10 +10,15 @@
   <link rel="stylesheet" href="vendor/barlow-condensed/500.css">
   <link rel="stylesheet" href="vendor/barlow-condensed/600.css">
   <link rel="stylesheet" href="vendor/saira-stencil-one/400.css">
+  <link rel="stylesheet" href="vendor/saira/500.css">
+  <link rel="stylesheet" href="vendor/saira/600.css">
   <link rel="stylesheet" href="vendor/tabler/tabler-icons.min.css">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <!-- The game picture behind everything. Pinned to the left, faded to dark on the right. -->
+  <div class="backdrop bg-1" id="backdrop" aria-hidden="true"></div>
+
   <!-- Title bar (drag the window by this bar) -->
   <header class="titlebar">
     <div class="brand">
@@ -43,6 +48,12 @@
     <button class="tab" role="tab" data-view="detail"><i class="ti ti-chart-line" aria-hidden="true"></i> Details</button>
   </nav>
 
+  <div class="stage">
+  <!-- The open left side, where the picture shows -->
+  <div class="scene" aria-hidden="true"><div class="scene-name" id="scene-name"></div></div>
+
+  <!-- Everything you use sits in this column on the right -->
+  <div class="column">
   <!-- Shown only when there's an update to offer -->
   <div class="update-banner" id="update-banner" hidden role="status" aria-live="polite">
     <i class="ti ti-download" aria-hidden="true"></i>
@@ -57,16 +68,38 @@
     </div>
   </div>
 
+  <!-- The server you last joined, with one big button to join it again -->
+  <section class="deploy-strip" id="deploy-strip" hidden>
+    <div class="deploy-info">
+      <div class="deploy-label">// Last played</div>
+      <div class="deploy-name" id="deploy-name"></div>
+      <div class="deploy-sub" id="deploy-sub"></div>
+    </div>
+    <button class="deploy-btn" id="deploy-btn">
+      <span class="deploy-word">Deploy</span>
+      <span class="deploy-hint">Copy code + launch</span>
+    </button>
+  </section>
+
   <!-- Headline numbers -->
   <section class="stats">
     <div class="stat"><div class="stat-label">Players online</div><div class="stat-value" id="stat-players">–</div></div>
     <div class="stat"><div class="stat-label">Servers online</div><div class="stat-value" id="stat-servers">–</div></div>
     <div class="stat"><div class="stat-label">Favourites live</div><div class="stat-value" id="stat-favs">–</div></div>
-    <div class="stat"><div class="stat-label" id="stat-ping-label">Region ping (est.)</div><div class="stat-value accent" id="stat-ping">–</div></div>
+    <div class="stat"><div class="stat-label" id="stat-ping-label" title="Estimated ping from your PC">Region ping</div><div class="stat-value accent" id="stat-ping">–</div></div>
   </section>
 
   <!-- Each tab fills this area -->
   <main id="view" class="view"></main>
+
+  <!-- Pick the background picture -->
+  <div class="bg-picker" id="bg-picker">
+    <span class="bg-picker-label">Background</span>
+    <div class="bg-thumbs" id="bg-thumbs" role="group" aria-label="Background picture"></div>
+    <button class="btn small" id="bg-next"><i class="ti ti-photo" aria-hidden="true"></i> Next picture</button>
+  </div>
+  </div>
+  </div>
 
   <!-- Status bar -->
   <footer class="statusbar">
@@ -178,6 +211,7 @@
       <div class="about" id="set-page-about" hidden>
         <p>This app only reads public server data from the Wardog Servers API (wardogservers.com). It never opens, reads or changes WARDOGS game files, and it doesn't run inside the game. Join starts WARDOGS the same way a Steam shortcut does.</p>
         <p>Ping is an estimate: it measures your connection to a large data centre in each region, because server addresses aren't public.</p>
+        <p>The background pictures are from WARDOGS by Bulkhead and Team17. This is a fan-made app and isn't affiliated with or endorsed by them.</p>
         <div class="update-box">
           <div>
             <div class="update-ver" id="about-version"></div>
@@ -188,7 +222,7 @@
         <label class="check">
           <input type="checkbox" id="set-auto-update">
           <span>Check for updates automatically
-            <small>Looks every few hours. Nothing is downloaded or installed until you click to allow it.</small>
+            <small>Looks every half hour, and when you come back to the app. Nothing is downloaded or installed until you click to allow it.</small>
           </span>
         </label>
       </div>

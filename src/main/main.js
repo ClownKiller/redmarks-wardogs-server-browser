@@ -103,8 +103,8 @@ function start() {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1180,
-    height: 780,
+    width: 1320,
+    height: 820,
     minWidth: 900,
     minHeight: 600,
     frame: false,                 // we draw our own military-style title bar

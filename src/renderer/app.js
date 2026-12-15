@@ -27,7 +27,7 @@ const S = {
   view: 'servers',
   builtView: null,
   serverType: 'official',           // Servers tab switch
-  settings: { homeRegion: '', refreshMinutes: 5, hidePassworded: false, onlyWithSpace: false, hideEmpty: false, launchGame: true, autoCheckUpdates: true, homeRegionOnly: true },
+  settings: { homeRegion: '', refreshMinutes: 5, hidePassworded: false, onlyWithSpace: false, hideEmpty: false, launchGame: true, autoCheckUpdates: true, homeRegionOnly: true, background: 1 },
   favourites: [],                   // [{ key: joinCode, name, region, official }]
   servers: [],                      // every server right now (slim objects from main)
   byCode: new Map(),                // join code -> server
@@ -284,7 +284,7 @@ const pingText = (ms) => (ms == null ? '–' : `~${ms} ms`);
 let renderTimer = null;
 function scheduleRender() {
   if (renderTimer) return;
-  renderTimer = setTimeout(() => { renderTimer = null; renderResults(); }, 300);
+  renderTimer = setTimeout(() => { renderTimer = null; renderResults(); renderDeploy(); }, 300);
 }
 
 function allRegionCodes() {
@@ -389,6 +389,7 @@ async function addByCode(input, button) {
 async function joinServer(server, quiet) {
   const r = await rm.join({ code: server.code, serverName: server.name, region: server.region, quiet: Boolean(quiet) });
   if (!r.ok) { toast(r.error, true); return; }
+  saveLastPlayed(server);
   const full = server.max && server.players >= server.max;
   const fullNote = full ? ' This server is full right now, so you may be put in a queue.' : '';
   if (r.launched) toast(`Join code copied. WARDOGS is starting: press Deploy, then Community, then Join By ID, and paste with Ctrl+V.${fullNote}`);
@@ -424,10 +425,118 @@ async function copyCode(code) {
 function switchView(view) {
   S.view = view;
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.view === view));
+  renderDeploy();
   buildView();
 }
 
+// ============================================================
+//  Background picture
+// ============================================================
+
+/* The game pictures that sit behind the app, in the order they appear in
+   the picker. The files are src/renderer/backgrounds/bg-1.jpg and so on;
+   each one has its action on the left, where the window is open. */
+const BACKGROUNDS = ['Sunset assault', 'Firefight', 'River crossing', 'Tank in the street', 'Ghillie sniper'];
+
+function currentBackground() {
+  const n = Number(S.settings.background);
+  return Number.isInteger(n) && n >= 1 && n <= BACKGROUNDS.length ? n : 1;
+}
+
+function renderBackground() {
+  const n = currentBackground();
+  const box = $('backdrop');
+  BACKGROUNDS.forEach((_, i) => box.classList.toggle(`bg-${i + 1}`, i + 1 === n));
+  $('scene-name').textContent = `// ${BACKGROUNDS[n - 1]}`;
+  document.querySelectorAll('.bg-thumb').forEach((b) => {
+    const on = Number(b.dataset.bg) === n;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+}
+
+/** Show a picture now, and remember it for next time. */
+async function setBackground(n) {
+  if (n === currentBackground()) return;
+  const box = $('backdrop');
+  box.classList.add('fading');
+  setTimeout(() => {
+    S.settings.background = n;
+    renderBackground();
+    box.classList.remove('fading');
+  }, 180);
+  const r = await rm.settingsSave({ background: n });
+  if (r.ok) S.settings = { ...r.settings, background: n };
+}
+
+function wireBackgrounds() {
+  const thumbs = $('bg-thumbs');
+  BACKGROUNDS.forEach((name, i) => {
+    thumbs.append(el('button', {
+      class: `bg-thumb t-${i + 1}`,
+      title: name,
+      attrs: { 'aria-label': `Background: ${name}`, 'data-bg': String(i + 1), 'aria-pressed': 'false' },
+      on: { click: () => setBackground(i + 1) },
+    }));
+  });
+  $('bg-next').addEventListener('click', () => setBackground((currentBackground() % BACKGROUNDS.length) + 1));
+  renderBackground();
+}
+
+// ============================================================
+//  Last played + DEPLOY
+// ============================================================
+
+/* The server you last pressed Join on is remembered on this PC only, so the
+   big DEPLOY button can take you straight back to it. */
+const LAST_PLAYED_KEY = 'rm.lastPlayed';
+
+function readLastPlayed() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LAST_PLAYED_KEY) || 'null');
+    if (v && typeof v.code === 'string' && /^[A-Za-z0-9]{3,12}$/.test(v.code)) {
+      return { code: v.code, name: String(v.name || 'Server').slice(0, 120), region: String(v.region || '').slice(0, 40) };
+    }
+  } catch (_) { /* nothing saved yet, or storage unavailable */ }
+  return null;
+}
+
+function saveLastPlayed(server) {
+  if (!server || !server.code) return;
+  try {
+    localStorage.setItem(LAST_PLAYED_KEY, JSON.stringify({ code: server.code, name: server.name, region: server.region, at: Date.now() }));
+  } catch (_) { /* not saved; the button just won't show */ }
+  renderDeploy();
+}
+
+function renderDeploy() {
+  const strip = $('deploy-strip');
+  const last = readLastPlayed();
+  const show = Boolean(last) && (S.view === 'servers' || S.view === 'fav');
+  strip.hidden = !show;
+  if (!show) return;
+  const live = S.byCode.get(last.code);
+  $('deploy-name').textContent = live ? live.name : last.name;
+  const btn = $('deploy-btn');
+  let sub;
+  if (live) {
+    requestWeather(live);
+    const w = cachedWeather(live);
+    const sky = w && w.sky ? `${w.sky.weather}${w.sky.time ? `, ${w.sky.time.toLowerCase()}` : ''}` : null;
+    const players = live.max ? `${live.players} / ${live.max}` : String(live.players);
+    sub = [live.map, sky, players, regionName(live.region)].filter(Boolean).join(' · ');
+    btn.disabled = false;
+    btn.title = `Copy the join code for ${live.name} and start WARDOGS`;
+  } else {
+    sub = S.loaded ? 'Not online right now' : regionName(last.region);
+    btn.disabled = S.loaded;
+    btn.title = S.loaded ? 'This server isn\'t online right now' : 'Copy the join code and start WARDOGS';
+  }
+  $('deploy-sub').textContent = sub;
+}
+
 function renderStats() {
+  renderDeploy();
   if (S.loaded) {
     $('stat-players').textContent = fmtNum(S.servers.reduce((n, s) => n + s.players, 0));
     $('stat-servers').textContent = fmtNum(S.servers.length);
@@ -437,7 +546,7 @@ function renderStats() {
   $('stat-favs').textContent = current.length ? `${online} / ${current.length}` : '0';
 
   const home = S.settings.homeRegion;
-  $('stat-ping-label').textContent = home ? `${regionName(home)} ping (est.)` : 'Region ping (est.)';
+  $('stat-ping-label').textContent = home ? `${regionName(home)} ping` : 'Region ping';
   $('stat-ping').textContent = home ? pingText(pingFor(home)) : 'Finding…';
 }
 
@@ -578,7 +687,7 @@ function filterChips() {
 function table(tabKey, cols, rows) {
   const sort = S.sort[tabKey];
   const head = el('tr', null, cols.map((c) => {
-    const th = el('th', { class: `${c.sort === false ? 'nosort' : ''} ${c.cls || ''}`, style: c.width ? { width: c.width } : null }, c.label);
+    const th = el('th', { class: `${c.sort === false ? 'nosort' : ''} ${c.cls || ''}`, title: c.title || null, style: c.width ? { width: c.width } : null }, c.label);
     if (c.sort !== false) {
       if (sort.col === c.id) th.append(' ', icon(sort.dir > 0 ? 'arrow-up' : 'arrow-down'));
       th.addEventListener('click', () => {
@@ -814,11 +923,11 @@ function serverTable(list, tabKey, options) {
   return table(tabKey, [
     { id: 'star', label: '', width: '40px', sort: false },
     { id: 'name', label: 'Server' },
-    { id: 'map', label: 'Map and weather', width: '16%' },
+    { id: 'map', label: 'Map', width: '17%' },
     { id: 'mode', label: 'Mode', width: '11%' },
-    { id: 'region', label: 'Region', width: '15%' },
-    { id: 'players', label: 'Players', width: '15%', defaultDir: -1 },
-    { id: 'ping', label: 'Ping (est.)', width: '9%', cls: 'num' },
+    { id: 'region', label: 'Region', width: '13%' },
+    { id: 'players', label: 'Players', width: '14%', defaultDir: -1 },
+    { id: 'ping', label: 'Ping', width: '8%', cls: 'num', title: 'Estimated ping from your PC' },
     { id: 'lock', label: '', width: '36px', sort: false },
     { id: 'join', label: '', width: '86px', sort: false },
   ], rows);
@@ -1512,11 +1621,17 @@ function wireUpdates() {
 
 async function main() {
   wireFrame();
+  $('deploy-btn').addEventListener('click', () => {
+    const last = readLastPlayed();
+    if (!last) return;
+    joinServer(S.byCode.get(last.code) || last);
+  });
   const appInfo = await rm.appInfo();
   if (appInfo.ok) $('about-version').textContent = `Version ${appInfo.version}`;
   const up = await rm.updateState();
   if (up.ok) renderUpdate(up.state);
   await Promise.all([loadSettings(), loadFavourites()]);
+  wireBackgrounds();
   switchView(S.favourites.length ? 'fav' : 'servers');
   renderStats();
   refreshAll();

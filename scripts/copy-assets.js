@@ -19,6 +19,7 @@ const out = path.join(root, 'src', 'renderer', 'vendor');
 const FONT_CSS = [
   ['@fontsource/barlow-condensed', ['400.css', '500.css', '600.css']],
   ['@fontsource/saira-stencil-one', ['400.css']],
+  ['@fontsource/saira', ['500.css', '600.css']],
 ];
 
 function copy(from, to) {

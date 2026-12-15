@@ -4,6 +4,7 @@ A Windows server browser for **WARDOGS**: browse every official and community se
 
 ## What it does
 
+- **Look:** a WARDOGS picture on the left of the window, fading to dark under the app on the right, with gold highlights like the game's menu. Pick from 5 pictures at the bottom of the window (or click **Next picture**); your choice is remembered. A big **DEPLOY** button takes you back to the server you last joined.
 - **Servers:** switch between **Official** and **Community** to see every server live: map, mode, region, players, full or empty, password lock, and ping estimate. Search, filter by region or mode, and hide full, empty or locked servers.
 - **Modes:** servers running **Limited**, **Infantry only** or **Hardcore** are badged and filterable. The badges come from the game's own tags, so a mode added in a future season appears by itself without the app needing an update.
 - **Queues:** when a full server has been checked recently, the list shows how many people are waiting.
@@ -14,7 +15,7 @@ A Windows server browser for **WARDOGS**: browse every official and community se
 - **Squad:** optionally share which server you're heading to with your mates, through a Discord channel or a small API on your own website. Off unless you turn it on. See [SETUP-GUIDE.md](SETUP-GUIDE.md).
 - **Honest about freshness:** busy regions are listed in batches, so a row that's older than the rest says when it was last seen, and the status bar says when a region's list may be missing servers.
 - **Refreshes every 5 minutes** (or 1.5, 3, 10 or 15, set in Settings).
-- **Updates itself:** from version 1.4.0, the app checks GitHub every few hours and shows a banner when there's a new version. Click **Download update**, then **Restart and install**. Nothing downloads or installs until you click. Turn the automatic check off in Settings, About.
+- **Updates itself:** from version 1.4.0, the app checks GitHub every half hour (and when you come back to it) and shows a banner when there's a new version. Click **Download update**, then **Restart and install**. Nothing downloads or installs until you click. Turn the automatic check off in Settings, About.
 
 ## Safe by design
 
@@ -22,6 +23,7 @@ A Windows server browser for **WARDOGS**: browse every official and community se
 - It never contacts Bulkhead's servers. The only Steam action is starting WARDOGS when you click Join, like a desktop shortcut.
 - Server data comes from the free public [Wardog Servers API](https://wardogservers.com/devs), used as its owner asks: the whole list is downloaded once per refresh and filtered in the app, unchanged data is skipped, and requests are limited to 20 a minute.
 - **Ping is an estimate.** Server addresses aren't public, so the app times a normal HTTPS connection to a large data centre in each region.
+- The background pictures are from WARDOGS by Bulkhead and Team17. This is a fan-made app, not affiliated with or endorsed by them.
 - Favourites and settings are saved in `%APPDATA%\RedMarks Wardogs Server Browser\`.
 
 Server data: [Wardog Servers](https://wardogservers.com/). Not affiliated with Bulkhead, Team17 or Wardog Servers.
