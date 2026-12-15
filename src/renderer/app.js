@@ -890,14 +890,18 @@ function serverTable(list, tabKey, options) {
   const opts = options || {};
   const watched = [];
   const rows = list.map((s) => {
-    // The name is held in its own span so a long one shortens with "..."
-    // while the badges beside it keep their space and stay readable.
-    const nameCell = el('td', { class: 'name-cell', title: s.name },
-      el('span', { class: 'name-text', text: s.name }),
+    // The name gets the whole width of its column (a long one shortens
+    // with "..."), and any badges sit on a small line underneath, the same
+    // way the weather sits under the map name.
+    const tags = [
       s.type === 'official' && opts.showType ? el('span', { class: 'badge official', text: 'Official' }) : null,
-      rulesetBadges(s),
+      ...rulesetBadges(s),
       stalenessNote(s),
-      s.legacy ? el('span', { class: 'badge', text: 'Add again by join code' }) : null);
+      s.legacy ? el('span', { class: 'badge', text: 'Add again by join code' }) : null,
+    ].filter(Boolean);
+    const nameCell = el('td', { class: 'name-cell', title: s.name },
+      el('div', { class: 'name-text', text: s.name }),
+      tags.length ? el('div', { class: 'name-tags' }, ...tags) : null);
     const star = s.legacy
       ? el('button', { class: 'star-btn on', title: 'Remove', attrs: { 'aria-label': 'Remove' }, on: { click: (e) => { e.stopPropagation(); removeFavouriteKey(s.key, s.name); } } }, icon('star'))
       : starButton(s);

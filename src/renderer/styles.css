@@ -241,10 +241,10 @@ table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .update-ver { color: var(--white); font-size: 16px; font-weight: 500; }
 
 /* ---------- modes, queue and freshness ---------- */
-/* Badges sit beside the name and never get cut off by a long server name. */
-.list td.name-cell { display: flex; align-items: center; gap: 6px; }
-.name-cell .name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 3em; }
-.name-cell .badge { flex-shrink: 0; }
+/* The name has the whole column; badges sit on a line underneath it. */
+.name-cell .name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name-cell .name-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.name-cell .name-tags .badge { margin: 0; padding: 0 6px; line-height: 1.35; }
 
 .badge.limited { border-color: #C77DFF; color: #C77DFF; }
 .badge.stale-badge { border-color: var(--line-strong); color: var(--dim); }
@@ -253,7 +253,6 @@ table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
 /* ---------- server list extras ---------- */
 .list-head { display: flex; justify-content: space-between; align-items: baseline; margin: 16px 0 6px; }
 .more-row { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
-.name-cell .badge { margin-left: 2px; }
 .info.wide { grid-column: 1 / -1; }
 .info.wide .code { font-size: 18px; }
 
